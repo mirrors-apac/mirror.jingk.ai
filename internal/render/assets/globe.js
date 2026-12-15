@@ -91,26 +91,51 @@ function start(data) {
   const earthMap = new THREE.TextureLoader().load("earth-night.jpg", () => host.classList.add("ready"));
   earthMap.colorSpace = THREE.NoColorSpace;
   earthMap.anisotropy = renderer.capabilities.getMaxAnisotropy();
+  const heightMap = new THREE.TextureLoader().load("earth-topology.png");
+  heightMap.colorSpace = THREE.NoColorSpace;
 
   const earth = new THREE.Mesh(
     new THREE.SphereGeometry(1, 128, 128),
     new THREE.ShaderMaterial({
-      uniforms: { map: { value: earthMap }, sunDir: { value: sunDir } },
+      uniforms: {
+        map: { value: earthMap },
+        heights: { value: heightMap },
+        texel: { value: new THREE.Vector2(1 / 2048, 1 / 1024) },
+        sunDir: { value: sunDir },
+      },
       vertexShader: `
         varying vec2 vUv;
         varying vec3 vNormal;
+        varying vec3 vEast;
+        varying vec3 vNorth;
         void main() {
           vUv = uv;
-          vNormal = normalize(normalMatrix * normal);
+          vec3 n = normalize(normal);
+          vec3 east = normalize(vec3(n.z, 0.0, -n.x) + vec3(1e-5, 0.0, 0.0));
+          vNormal = normalize(normalMatrix * n);
+          vEast = normalize(normalMatrix * east);
+          vNorth = normalize(normalMatrix * cross(n, east));
           gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
         }`,
       fragmentShader: `
         uniform sampler2D map;
+        uniform sampler2D heights;
+        uniform vec2 texel;
         uniform vec3 sunDir;
         varying vec2 vUv;
         varying vec3 vNormal;
+        varying vec3 vEast;
+        varying vec3 vNorth;
         void main() {
           vec3 n = normalize(vNormal);
+          float hE = texture2D(heights, vUv + vec2(texel.x, 0.0)).r;
+          float hW = texture2D(heights, vUv - vec2(texel.x, 0.0)).r;
+          float hN = texture2D(heights, vUv + vec2(0.0, texel.y)).r;
+          float hS = texture2D(heights, vUv - vec2(0.0, texel.y)).r;
+          float elevation = texture2D(heights, vUv).r;
+          vec3 bumped = normalize(n - 5.0 * ((hE - hW) * normalize(vEast) + (hN - hS) * normalize(vNorth)));
+          vec3 key = normalize(vec3(-0.45, 0.55, 0.7));
+          float relief = (dot(bumped, key) - dot(n, key)) + 1.4 * (dot(bumped, sunDir) - dot(n, sunDir));
           vec3 night = texture2D(map, vUv).rgb;
           float lit = dot(n, sunDir);
           float lights = smoothstep(0.45, -0.05, lit);
@@ -119,7 +144,9 @@ function start(data) {
           vec3 city = (vec3(1.0, 0.66, 0.3) * glow * 1.5 + vec3(1.0, 0.92, 0.75) * core * 0.9) * lights;
           float ocean = smoothstep(0.04, 0.22, night.b - night.r);
           float sunlit = smoothstep(-0.2, 0.9, lit);
-          vec3 land = vec3(0.12, 0.125, 0.13) * (0.75 + 1.6 * sunlit);
+          vec3 land = vec3(0.11, 0.115, 0.12) * (0.75 + 1.6 * sunlit);
+          land *= clamp(1.0 + 4.5 * relief, 0.3, 2.8);
+          land += vec3(0.09, 0.08, 0.07) * smoothstep(0.15, 0.75, elevation) * (0.6 + sunlit);
           vec3 sea = vec3(0.008, 0.024, 0.06) + vec3(0.02, 0.05, 0.11) * sunlit;
           vec3 base = mix(land, sea, ocean);
           vec3 day = vec3(0.02, 0.04, 0.08) * sunlit;

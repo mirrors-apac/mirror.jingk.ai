@@ -245,7 +245,7 @@ func TestAssetsShipWithThePages(t *testing.T) {
 		t.Fatal(err)
 	}
 	a := r.Assets()
-	for _, name := range []string{"globe.js", "three.module.js", "three.core.js", "earth-night.jpg"} {
+	for _, name := range []string{"globe.js", "three.module.js", "three.core.js", "earth-night.jpg", "earth-topology.png"} {
 		if len(a[name]) == 0 {
 			t.Errorf("%s missing", name)
 		}
