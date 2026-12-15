@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{.Title}} · {{.RangeLabel}}</title>
+<style>
+:root{--bg:#f7f7f5;--card:#fff;--ink:#18181a;--sub:#5b5a56;--muted:#8a8984;--line:rgba(0,0,0,.08);--grid:#e6e5df;--http:#2a78d6;--rsync:#eb6834;--other:#b4b2a9;--ok-bg:#e6f4ea;--ok:#1d7a3a;--warn-bg:#fdf1d8;--warn:#8a5a00;--m0:#ecebe6;--m1:#d6e6f8;--m2:#a9cbf0;--m3:#6fa6e4;--m4:#3a83d8;--m5:#1c58a3;--s0:#2a78d6;--s1:#1baf7a;--s2:#eda100;--s3:#b4b2a9}
+@media (prefers-color-scheme:dark){:root{--bg:#111111;--card:#1a1a1a;--ink:#f0efec;--sub:#c3c2b7;--muted:#898781;--line:rgba(255,255,255,.09);--grid:#2c2c2a;--http:#3987e5;--rsync:#d95926;--other:#5f5e5a;--ok-bg:#12301c;--ok:#7fd497;--warn-bg:#3a2a07;--warn:#f2c35b;--m0:#262624;--m1:#16304f;--m2:#1d4a7c;--m3:#2766ad;--m4:#3987e5;--m5:#8fbdf2;--s0:#3987e5;--s1:#199e70;--s2:#c98500;--s3:#5f5e5a}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1080px;margin:0 auto;padding:24px 20px 48px}
+header{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;margin-bottom:20px}
+h1{font-size:20px;font-weight:600;margin:0}
+h2{font-size:15px;font-weight:600;margin:0 0 12px}
+.sub{color:var(--muted);font-size:13px;margin:2px 0 0}
+nav{display:flex;gap:4px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:3px}
+nav a{color:var(--sub);text-decoration:none;font-size:13px;padding:5px 12px;border-radius:7px}
+nav a[aria-current]{background:var(--ink);color:var(--bg)}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin-bottom:12px}
+.kpi,.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px 18px}
+.kpi p{margin:0}
+.kpi .label{color:var(--sub);font-size:13px}
+.kpi .value{font-size:26px;font-weight:600;margin:4px 0 2px}
+.kpi .note{color:var(--muted);font-size:12px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:12px;margin-top:12px}
+.legend{display:flex;gap:14px;font-size:12px;color:var(--sub)}
+.legend span{display:inline-flex;align-items:center;gap:5px}
+.sw{width:10px;height:10px;border-radius:2px;display:inline-block}
+.head{display:flex;justify-content:space-between;align-items:baseline}
+svg text{fill:var(--muted);font-size:11px}
+.gridline{stroke:var(--grid)}
+.base{stroke:var(--muted)}
+.b-http{fill:var(--http)}
+.b-rsync{fill:var(--rsync)}
+.bar:hover rect{opacity:.8}
+.bar.partial rect{opacity:.45}
+.map path{stroke:var(--card);stroke-width:.5;transition:opacity .1s}
+.map path:hover{stroke:var(--ink);stroke-width:1}
+.q0{fill:var(--m0)}.q1{fill:var(--m1)}.q2{fill:var(--m2)}.q3{fill:var(--m3)}.q4{fill:var(--m4)}.q5{fill:var(--m5)}
+.scale{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);margin-top:8px}
+.scale i{width:22px;height:8px;border-radius:2px;display:inline-block}
+table{width:100%;border-collapse:collapse;font-size:13px}
+td{padding:5px 0}
+td.name{width:34%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:0}
+td.track{width:42%;padding:0 10px}
+td.num{text-align:right;color:var(--sub);white-space:nowrap}
+td.pct{text-align:right;color:var(--muted);width:56px}
+.fill{height:10px;border-radius:0 4px 4px 0;background:var(--http)}
+tr.other .fill{background:var(--other)}
+tr.other td.name{color:var(--muted)}
+.stack{display:flex;gap:2px;height:12px;border-radius:4px;overflow:hidden;margin:4px 0}
+.stack div{height:100%}
+.r0{background:var(--s0)}.r1{background:var(--s1)}.r2{background:var(--s2)}.r3{background:var(--s3)}
+.distro{margin-bottom:12px}
+.distro p{margin:0;font-size:13px}
+.keys{font-size:12px;color:var(--sub);display:flex;flex-wrap:wrap;gap:4px 12px}
+.keys span{display:inline-flex;align-items:center;gap:4px}
+.fresh td{border-bottom:1px solid var(--line);padding:7px 0}
+.fresh tr:last-child td{border-bottom:0}
+.pill{font-size:12px;padding:2px 8px;border-radius:6px;background:var(--ok-bg);color:var(--ok)}
+.pill.warn{background:var(--warn-bg);color:var(--warn)}
+.pill.unknown{background:var(--m0);color:var(--sub)}
+footer{color:var(--muted);font-size:12px;margin-top:20px}
+#tip{position:fixed;pointer-events:none;background:var(--ink);color:var(--bg);font-size:12px;padding:5px 8px;border-radius:6px;opacity:0;transition:opacity .08s;white-space:nowrap;z-index:9}
+</style>
+</head>
+<body>
+<main>
+<header>
+<div>
+<h1>{{.Title}}</h1>
+<p class="sub">{{.Period}} · updated <time datetime="{{.UpdatedISO}}">{{.Updated}}</time></p>
+</div>
+<nav aria-label="Time range">{{range .Nav}}<a href="{{.Href}}"{{if .Current}} aria-current="page"{{end}}>{{.Label}}</a>{{end}}</nav>
+</header>
+
+<section class="kpis">
+<div class="kpi"><p class="label">Traffic served</p><p class="value">{{.Total}}</p><p class="note">HTTP {{.HTTP}} · rsync {{.Rsync}}</p></div>
+<div class="kpi"><p class="label">Active machines</p><p class="value">{{.Machines}}</p><p class="note">per day, average</p></div>
+<div class="kpi"><p class="label">Requests</p><p class="value">{{.Requests}}</p><p class="note">{{if .Peak}}busiest day {{.Peak}}{{else}}HTTP and rsync{{end}}</p></div>
+<div class="kpi"><p class="label">Repos in sync</p><p class="value">{{if .InSync}}{{.InSync}}{{else}}–{{end}}</p><p class="note">{{.SyncNote}}</p></div>
+</section>
+
+{{with .Chart}}
+<section class="card">
+<div class="head"><h2>{{.Title}}</h2><div class="legend"><span><i class="sw" style="background:var(--http)"></i>HTTP</span><span><i class="sw" style="background:var(--rsync)"></i>rsync</span></div></div>
+<svg viewBox="0 0 {{.Width}} {{.Height}}" width="100%" role="img" aria-label="{{.Title}}, HTTP and rsync stacked">
+{{range .Ticks}}<line class="gridline" x1="{{$.Chart.Left}}" x2="{{$.Chart.Right}}" y1="{{.Y}}" y2="{{.Y}}"/><text x="{{$.Chart.Left}}" dx="-6" y="{{.Y}}" dy="4" text-anchor="end">{{.Label}}</text>{{end}}
+{{range .Bars}}<g class="bar{{if .Partial}} partial{{end}}" data-tip="{{.Tip}}"><rect class="b-http" x="{{.X}}" y="{{.HTTPY}}" width="{{.W}}" height="{{.HTTPH}}"/><rect class="b-rsync" x="{{.X}}" y="{{.RsyncY}}" width="{{.W}}" height="{{.RsyncH}}" rx="1.5"/><title>{{.Tip}}</title></g>{{end}}
+<line class="base" x1="{{.Left}}" x2="{{.Right}}" y1="{{.Baseline}}" y2="{{.Baseline}}"/>
+{{range .Labels}}<text x="{{.X}}" y="{{$.Chart.Height}}" dy="-6" text-anchor="middle">{{.Label}}</text>{{end}}
+</svg>
+</section>
+{{end}}
+
+{{with .Map}}
+<section class="card" style="margin-top:12px">
+<h2>Where traffic goes</h2>
+<svg class="map" viewBox="{{.ViewBox}}" width="100%" role="img" aria-label="World map shaded by traffic per country">
+{{range .Countries}}<path class="q{{.Bucket}}" d="{{.Path}}" data-tip="{{.Tip}}"><title>{{.Tip}}</title></path>{{end}}
+</svg>
+<div class="scale">less <i class="q1" style="background:var(--m1)"></i><i style="background:var(--m2)"></i><i style="background:var(--m3)"></i><i style="background:var(--m4)"></i><i style="background:var(--m5)"></i> more</div>
+</section>
+{{end}}
+
+<section class="grid">
+<div class="card">
+<h2>Top countries</h2>
+<table>{{range .Countries}}<tr{{if .Other}} class="other"{{end}}><td class="name" title="{{.Label}}">{{.Label}}</td><td class="track"><div class="fill" style="width:{{.Width}}%"></div></td><td class="num">{{.Bytes}}</td><td class="pct">{{.Percent}}</td></tr>{{else}}<tr><td class="sub">No traffic yet</td></tr>{{end}}</table>
+</div>
+<div class="card">
+<h2>Top repos</h2>
+<table>{{range .Repos}}<tr{{if .Other}} class="other"{{end}}><td class="name" title="{{.Label}}">{{.Label}}</td><td class="track"><div class="fill" style="width:{{.Width}}%"></div></td><td class="num">{{.Bytes}}</td><td class="pct">{{.Percent}}</td></tr>{{else}}<tr><td class="sub">No traffic yet</td></tr>{{end}}</table>
+</div>
+</section>
+
+<section class="grid">
+<div class="card">
+<h2>Distro releases</h2>
+{{range .Distros}}<div class="distro"><p>{{.Distro}}</p><div class="stack">{{range .Segments}}<div class="r{{.Slot}}" style="width:{{.Width}}%" data-tip="{{.Release}} · {{.Percent}}"></div>{{end}}</div><div class="keys">{{range .Segments}}<span><i class="sw r{{.Slot}}"></i>{{.Release}} {{.Percent}}</span>{{end}}</div></div>{{else}}<p class="sub">No release data yet</p>{{end}}
+</div>
+<div class="card">
+<h2>Freshness vs upstream</h2>
+<table class="fresh">{{range .Freshness}}<tr><td>{{.Repo}}</td><td class="num">{{.Lag}}</td><td class="pct" style="width:96px"><span class="pill{{if .Behind}} warn{{end}}{{if not .Known}} unknown{{end}}">{{.Status}}</span></td></tr>{{else}}<tr><td class="sub">No freshness data yet</td></tr>{{end}}</table>
+</div>
+</section>
+
+<footer>Totals since {{.Since}}. Countries with too few machines are grouped under Other. No IP addresses are published.</footer>
+</main>
+<div id="tip" role="tooltip"></div>
+<script>
+(()=>{const t=document.getElementById("tip");let on=null;
+document.addEventListener("pointermove",e=>{const el=e.target.closest("[data-tip]");if(!el){t.style.opacity=0;on=null;return}
+if(el!==on){t.textContent=el.dataset.tip;on=el}
+const x=Math.min(e.clientX+14,innerWidth-t.offsetWidth-8);t.style.left=x+"px";t.style.top=(e.clientY+16)+"px";t.style.opacity=1});
+document.querySelectorAll("svg title").forEach(n=>n.remove());})();
+</script>
+</body>
+</html>
