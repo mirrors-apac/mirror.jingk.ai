@@ -20,7 +20,15 @@ type Region struct {
 	Code     string    `json:"code"`
 	Name     string    `json:"name"`
 	Label    Point     `json:"label"`
+	Hub      *Point    `json:"hub,omitempty"`
 	Polygons []Polygon `json:"polygons"`
+}
+
+func (r Region) Anchor() Point {
+	if r.Hub != nil {
+		return *r.Hub
+	}
+	return r.Label
 }
 
 type Atlas struct {
@@ -144,7 +152,7 @@ func (a *Atlas) Simplify(tolerance float64, decimals int) *Atlas {
 
 	out := make([]Region, 0, len(a.regions))
 	for _, region := range a.regions {
-		simplified := Region{Code: region.Code, Name: region.Name, Label: Point{round(region.Label[0]), round(region.Label[1])}}
+		simplified := Region{Code: region.Code, Name: region.Name, Label: Point{round(region.Label[0]), round(region.Label[1])}, Hub: region.Hub}
 		largest, largestArea := Polygon(nil), -1.0
 		for _, poly := range region.Polygons {
 			if len(poly) > 0 {

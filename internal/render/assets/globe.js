@@ -204,7 +204,7 @@ function start(data) {
     spike.quaternion.setFromUnitVectors(up, dir);
     yaw.add(spike);
 
-    const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowMap, color: warm, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
+    const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowMap, color: warm, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false, transparent: true }));
     glow.position.copy(dir).multiplyScalar(1.004);
     const base = 0.05 + 0.16 * p.size;
     glow.scale.setScalar(base);
@@ -231,9 +231,11 @@ function start(data) {
   }
 
   const outlines = new Map();
+  const shapes = new Map();
   const listed = new Set(data.points.map((p) => p.code));
   fetch("borders.json").then((r) => (r.ok ? r.json() : null)).then((all) => {
     if (!all) return;
+    for (const code of listed) if (all[code]) shapes.set(code, all[code]);
     const plain = [];
     for (const [code, rings] of Object.entries(all)) {
       const own = listed.has(code) ? [] : plain;
@@ -279,6 +281,17 @@ function start(data) {
   let pinch = 0;
   const canvas = renderer.domElement;
 
+  const contains = (rings, lon, lat) => {
+    let inside = false;
+    for (const ring of rings) {
+      for (let i = 0, j = ring.length - 2; i < ring.length; j = i, i += 2) {
+        const xi = ring[i], yi = ring[i + 1], xj = ring[j], yj = ring[j + 1];
+        if ((yi > lat) !== (yj > lat) && lon < ((xj - xi) * (lat - yi)) / (yj - yi) + xi) inside = !inside;
+      }
+    }
+    return inside;
+  };
+
   const nearest = (clientX, clientY) => {
     const rect = canvas.getBoundingClientRect();
     const ndc = new THREE.Vector2(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
@@ -287,11 +300,19 @@ function start(data) {
     const hit = ray.intersectObject(earth)[0];
     if (!hit) return null;
     const local = yaw.worldToLocal(hit.point.clone()).normalize();
+    const lat = 90 - (Math.acos(THREE.MathUtils.clamp(local.y, -1, 1)) * 180) / Math.PI;
+    let lon = (Math.atan2(local.z, -local.x) * 180) / Math.PI - 180;
+    if (lon < -180) lon += 360;
+
+    for (const m of markers) {
+      const rings = shapes.get(m.point.code);
+      if (rings && contains(rings, lon, lat)) return m;
+    }
     let best = null;
-    let bestAngle = Infinity;
+    let bestAngle = 0.02;
     for (const m of markers) {
       const angle = local.angleTo(m.dir);
-      if (angle < 0.05 + 0.09 * m.point.size && angle < bestAngle) {
+      if (angle < bestAngle) {
         best = m;
         bestAngle = angle;
       }
@@ -427,8 +448,12 @@ function start(data) {
     camera.position.z += (distance - camera.position.z) * (1 - Math.pow(0.001, dt));
 
     const t = timer.getElapsed();
+    yaw.updateMatrixWorld();
+    const eye = camera.position.clone().normalize();
     for (const m of markers) {
       const on = m.point.code === lit;
+      const facing = m.dir.clone().transformDirection(yaw.matrixWorld).dot(eye);
+      m.glow.material.opacity = THREE.MathUtils.smoothstep(facing, 0.05, 0.3);
       m.glow.scale.setScalar(m.base * (on ? 1.8 : 1 + 0.06 * Math.sin(t * 2 + m.dir.x * 9)));
       m.spike.material.opacity = on ? 1 : 0.85;
     }

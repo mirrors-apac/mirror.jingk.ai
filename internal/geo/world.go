@@ -54,12 +54,13 @@ func NewWorld(a *Atlas, width float64) *World {
 		if path == "" {
 			continue
 		}
-		x, y := p.point(r.Label[0], r.Label[1])
+		anchor := r.Anchor()
+		x, y := p.point(anchor[0], anchor[1])
 		var rings []Ring
 		for _, poly := range r.Polygons {
 			rings = append(rings, poly...)
 		}
-		w.countries = append(w.countries, Country{Code: r.Code, Name: r.Name, Path: path, X: x, Y: y, Lon: r.Label[0], Lat: r.Label[1], Rings: rings})
+		w.countries = append(w.countries, Country{Code: r.Code, Name: r.Name, Path: path, X: x, Y: y, Lon: anchor[0], Lat: anchor[1], Rings: rings})
 	}
 	return w
 }
