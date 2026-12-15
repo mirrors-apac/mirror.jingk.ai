@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestPublishWritesAndReplaces(t *testing.T) {
@@ -85,4 +86,25 @@ func assertFile(t *testing.T, path, want string) {
 	if string(got) != want {
 		t.Errorf("%s = %q, want %q", path, got, want)
 	}
+}
+
+func TestPublishLeavesUnchangedFilesAlone(t *testing.T) {
+	root := t.TempDir()
+	d, _ := NewDir(root)
+	if err := d.Publish(map[string][]byte{"globe.js": []byte("same")}); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(root, "globe.js")
+	old := time.Now().Add(-time.Hour).Truncate(time.Second)
+	os.Chtimes(path, old, old)
+	if err := d.Publish(map[string][]byte{"globe.js": []byte("same")}); err != nil {
+		t.Fatal(err)
+	}
+	if info, _ := os.Stat(path); !info.ModTime().Equal(old) {
+		t.Error("an identical file was rewritten")
+	}
+	if err := d.Publish(map[string][]byte{"globe.js": []byte("new")}); err != nil {
+		t.Fatal(err)
+	}
+	assertFile(t, path, "new")
 }

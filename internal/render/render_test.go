@@ -173,7 +173,7 @@ func TestRenderPage(t *testing.T) {
 	}
 	world := geo.NewWorld(atlas, 960)
 	sg, _ := time.LoadLocation("Asia/Singapore")
-	r, err := New("mirrors-apac", world, sg)
+	r, err := New(Options{Title: "mirrors-apac", World: world, Location: sg, Origin: geo.Point{103.82, 1.35}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -201,6 +201,9 @@ func TestRenderPage(t *testing.T) {
 		`data-code="SG" data-tip="Singapore · 2.0 TB · 57.1%"`,
 		`<tr data-code="SG">`,
 		`class="listed"`,
+		`<script type="module" src="globe.js"></script>`,
+		`"origin":[1.35,103.82]`,
+		`{"code":"SG","name":"Singapore","lat":1.35,"lon":103.8,"share":0.5714,"size":1,"tip":"Singapore · 2.0 TB · 57.1%"}`,
 		"&lt;script&gt;alert(1)&lt;/script&gt;",
 		"No IP addresses are published",
 	} {
@@ -217,7 +220,7 @@ func TestRenderPage(t *testing.T) {
 }
 
 func TestRenderWithoutMapOrData(t *testing.T) {
-	r, err := New("m", nil, time.UTC)
+	r, err := New(Options{Title: "m", Location: time.UTC})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -226,7 +229,7 @@ func TestRenderWithoutMapOrData(t *testing.T) {
 		t.Fatal(err)
 	}
 	html := buf.String()
-	for _, absent := range []string{`class="map"`, "Traffic per"} {
+	for _, absent := range []string{`class="map"`, "Traffic per", "globe.js", `id="globe"`} {
 		if strings.Contains(html, absent) {
 			t.Errorf("empty page still shows %q", absent)
 		}
@@ -234,4 +237,72 @@ func TestRenderWithoutMapOrData(t *testing.T) {
 	if !strings.Contains(html, "No traffic yet") {
 		t.Error("empty state missing")
 	}
+}
+
+func TestAssetsShipWithThePages(t *testing.T) {
+	r, err := New(Options{Title: "m", Location: time.UTC})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := r.Assets()
+	for _, name := range []string{"globe.js", "three.module.js", "three.core.js", "earth-night.jpg"} {
+		if len(a[name]) == 0 {
+			t.Errorf("%s missing", name)
+		}
+	}
+	if !bytes.Contains(a["globe.js"], []byte(`from "./three.module.js"`)) || !bytes.Contains(a["three.module.js"], []byte(`from"./three.core.js"`)) {
+		t.Error("asset import paths no longer line up")
+	}
+	a["globe.js"][0] = 'X'
+	if r.Assets()["globe.js"][0] == 'X' {
+		t.Error("Assets leaked the embedded bytes")
+	}
+}
+
+func TestGlobeDataSkipsFoldedCountries(t *testing.T) {
+	atlas, _ := geo.ReadAtlas(strings.NewReader(`{"regions":[
+		{"code":"SG","name":"Singapore","label":[103.8,1.35],"polygons":[[[[103,1],[104,1],[104,2],[103,1]]]]},
+		{"code":"US","name":"United States","label":[-98,39],"polygons":[[[[-100,30],[-90,30],[-90,40],[-100,30]]]]}]}`))
+	world := geo.NewWorld(atlas, 960)
+	ranking := stats.NewRanking([]stats.Entry{
+		{Label: "SG", Bytes: 400, Clients: 100},
+		{Label: "US", Bytes: 100, Clients: 1},
+		{Label: "ZZ", Bytes: 50, Clients: 100},
+	}, stats.Fold{Top: 10, MinClients: 20})
+	js := string(newGlobe(world, ranking, geo.Point{103.82, 1.35}))
+	if !strings.Contains(js, `"code":"SG"`) || strings.Contains(js, `"US"`) || strings.Contains(js, `"ZZ"`) {
+		t.Errorf("globe data = %s", js)
+	}
+	if newGlobe(nil, ranking, geo.Point{}) != "" {
+		t.Error("no world, no globe")
+	}
+}
+
+func TestBordersAsset(t *testing.T) {
+	atlas, err := geo.ReadAtlas(strings.NewReader(`{"regions":[
+		{"code":"SG","name":"Singapore","label":[103.8,1.35],"polygons":[[[[103.61,1.21],[103.64,1.22],[104.03,1.24],[104.03,1.46],[103.61,1.21]]]]},
+		{"code":"XX","name":"Speck","label":[0,0],"polygons":[[[[0.01,0.01],[0.02,0.02],[0.01,0.01]]]]}]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := New(Options{Title: "m", World: geo.NewWorld(atlas, 960), Location: time.UTC})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := string(r.Assets()["borders.json"])
+	if got != `{"SG":[[103.6,1.2,104,1.2,104,1.5,103.6,1.2]]}` {
+		t.Errorf("borders = %s", got)
+	}
+	if _, ok := mustRenderer(t).Assets()["borders.json"]; ok {
+		t.Error("no world, no borders")
+	}
+}
+
+func mustRenderer(t *testing.T) *Renderer {
+	t.Helper()
+	r, err := New(Options{Title: "m", Location: time.UTC})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return r
 }

@@ -24,6 +24,7 @@ type Metrics interface {
 
 type Renderer interface {
 	Render(w io.Writer, s stats.Snapshot) error
+	Assets() map[string][]byte
 }
 
 type Publisher interface {
@@ -69,7 +70,7 @@ func (j *Job) Run(ctx context.Context, now time.Time) error {
 		return err
 	}
 
-	files := map[string][]byte{}
+	files := j.renderer.Assets()
 	for _, r := range stats.Ranges() {
 		agg, err := j.aggregate(ctx, r, today, now, live)
 		if err != nil {

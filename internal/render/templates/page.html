@@ -48,6 +48,16 @@ svg text{fill:var(--muted);font-size:11px}
 .tools button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .tools button:hover{border-color:var(--muted)}
 .hint{color:var(--muted);font-size:12px;margin:8px 0 0}
+.globe{display:none;position:relative;aspect-ratio:16/9;border-radius:10px;overflow:hidden;background:#010208}
+.globe canvas{display:block;width:100%;height:100%;cursor:grab;touch-action:pan-y;opacity:0;transition:opacity .8s}
+.globe.ready canvas{opacity:1}
+.globe canvas.dragging{cursor:grabbing}
+.globe-tools,.globe-hint{display:none}
+.globe-on .globe{display:block}
+.globe-on .globe-tools{display:flex}
+.globe-on .globe-hint{display:block}
+.globe-on .mapwrap,.globe-on .map-tools,.globe-on .map-hint{display:none}
+@media (max-width:640px){.globe{aspect-ratio:1}}
 tr[data-code]{cursor:default}
 tr.hl td{background:var(--line)}
 tr.hl td:first-child{border-radius:6px 0 0 6px}
@@ -108,13 +118,15 @@ footer{color:var(--muted);font-size:12px;margin-top:20px}
 
 {{with .Map}}
 <section class="card" style="margin-top:12px">
-<div class="head"><h2>Where traffic goes</h2><div class="tools" role="group" aria-label="Map view"><button type="button" data-view="fit" aria-pressed="true">Traffic</button><button type="button" data-view="world" aria-pressed="false">World</button><button type="button" data-zoom="0.7" aria-label="Zoom in">+</button><button type="button" data-zoom="1.4" aria-label="Zoom out">&minus;</button></div></div>
+<div class="head"><h2>Where traffic goes</h2><div class="tools globe-tools"><button type="button" id="globe-reset">Reset view</button></div><div class="tools map-tools" role="group" aria-label="Map view"><button type="button" data-view="fit" aria-pressed="true">Traffic</button><button type="button" data-view="world" aria-pressed="false">World</button><button type="button" data-zoom="0.7" aria-label="Zoom in">+</button><button type="button" data-zoom="1.4" aria-label="Zoom out">&minus;</button></div></div>
+{{if $.Globe}}<div class="globe" id="globe" role="img" aria-label="Globe with a glowing spike per country sized by traffic, and arcs from the mirror to each country"></div>{{end}}
 <div class="mapwrap"><svg class="map" id="map" viewBox="{{.FitBox}}" data-world="{{.ViewBox}}" data-fit="{{.FitBox}}" role="img" aria-label="World map with a circle per country sized by traffic">
 <path class="sphere" d="{{.Sphere}}"/>
 <g class="land">{{range .Land}}<path{{if .Listed}} class="listed"{{end}} d="{{.Path}}"/>{{end}}</g>
 <g class="bubbles">{{range .Bubbles}}<circle cx="{{.CX}}" cy="{{.CY}}" r="{{.R}}" data-r="{{.R}}" data-code="{{.Code}}" data-tip="{{.Tip}}"><title>{{.Tip}}</title></circle>{{end}}</g>
 </svg></div>
-<p class="hint">Drag to pan. Pinch, or hold Ctrl or &#8984; and scroll, to zoom. Circle area follows traffic.</p>
+<p class="hint map-hint">Drag to pan. Pinch, or hold Ctrl or &#8984; and scroll, to zoom. Circle area follows traffic.</p>
+<p class="hint globe-hint">Drag to spin. Pinch, or hold Ctrl or &#8984; and scroll, to zoom. Click a country in the table to fly to it.</p>
 </section>
 {{end}}
 
@@ -143,6 +155,8 @@ footer{color:var(--muted);font-size:12px;margin-top:20px}
 <footer>Totals since {{.Since}}. Countries with too few machines are grouped under Other. No IP addresses are published.</footer>
 </main>
 <div id="tip" role="tooltip"></div>
+{{if .Globe}}<script type="application/json" id="globe-data">{{.Globe}}</script>
+<script type="module" src="globe.js"></script>{{end}}
 <script>
 (()=>{
 const tip=document.getElementById("tip");let on=null;
@@ -150,6 +164,7 @@ document.querySelectorAll("svg title").forEach(n=>n.remove());
 const mark=(code,lit)=>document.querySelectorAll('[data-code="'+code+'"]').forEach(n=>n.classList.toggle("hl",lit));
 let lit=null;
 document.addEventListener("pointermove",e=>{
+if(e.target.closest("#globe"))return;
 const el=e.target.closest("[data-tip]");
 const code=(e.target.closest("[data-code]")||{}).dataset?.code||null;
 if(code!==lit){if(lit)mark(lit,false);if(code)mark(code,true);lit=code}

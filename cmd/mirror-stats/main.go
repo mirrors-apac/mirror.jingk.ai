@@ -33,6 +33,8 @@ type options struct {
 	databaseURL    string
 	freshnessLimit time.Duration
 	timeout        time.Duration
+	originLat      float64
+	originLon      float64
 }
 
 func main() {
@@ -54,6 +56,8 @@ func main() {
 	fs.StringVar(&o.databaseURL, "database-url", env("DATABASE_URL", ""), "ledger Postgres DSN")
 	fs.DurationVar(&o.freshnessLimit, "freshness-limit", 6*time.Hour, "lag after which a repo counts as behind")
 	fs.DurationVar(&o.timeout, "timeout", 2*time.Minute, "deadline for one run")
+	fs.Float64Var(&o.originLat, "origin-lat", 1.35, "latitude the mirror serves from, where globe arcs start")
+	fs.Float64Var(&o.originLon, "origin-lon", 103.82, "longitude the mirror serves from")
 	fs.Parse(args)
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -153,7 +157,7 @@ func output(o options, loc *time.Location) (*render.Renderer, publish.Dir, error
 	if err != nil {
 		return nil, publish.Dir{}, err
 	}
-	renderer, err := render.New(o.title, world, loc)
+	renderer, err := render.New(render.Options{Title: o.title, World: world, Location: loc, Origin: geo.Point{o.originLon, o.originLat}})
 	if err != nil {
 		return nil, publish.Dir{}, err
 	}

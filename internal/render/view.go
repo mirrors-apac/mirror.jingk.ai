@@ -2,7 +2,9 @@ package render
 
 import (
 	"cmp"
+	"encoding/json"
 	"fmt"
+	"html/template"
 	"math"
 	"slices"
 	"strings"
@@ -129,15 +131,17 @@ type view struct {
 	SyncNote   string
 	Chart      *chart
 	Map        *worldMap
+	Globe      template.JS
 	Countries  []rankRow
 	Repos      []rankRow
 	Distros    []distroRow
 	Freshness  []freshnessRow
 }
 
-func newView(title string, s stats.Snapshot, world *geo.World, loc *time.Location) view {
+func newView(opts Options, s stats.Snapshot) view {
+	loc := opts.Location
 	v := view{
-		Title:      title,
+		Title:      opts.Title,
 		RangeLabel: s.Range.Label(),
 		Period:     period(s.Range),
 		Updated:    s.GeneratedAt.In(loc).Format("2 Jan 2006 15:04 MST"),
@@ -153,7 +157,8 @@ func newView(title string, s stats.Snapshot, world *geo.World, loc *time.Locatio
 		Distros:    distroRows(s.Releases),
 		Freshness:  freshnessRows(s.Freshness),
 		Chart:      newChart(s.Daily, stats.DayOf(s.GeneratedAt, loc)),
-		Map:        newWorldMap(world, s.Countries),
+		Map:        newWorldMap(opts.World, s.Countries),
+		Globe:      newGlobe(opts.World, s.Countries, opts.Origin),
 	}
 	for _, r := range stats.Ranges() {
 		v.Nav = append(v.Nav, navItem{Label: r.Slug(), Href: r.Slug() + ".html", Current: r == s.Range})
@@ -388,6 +393,59 @@ func newChart(daily []stats.DailyBytes, today stats.Day) *chart {
 		}
 	}
 	return c
+}
+
+type globePoint struct {
+	Code  string  `json:"code"`
+	Name  string  `json:"name"`
+	Lat   float64 `json:"lat"`
+	Lon   float64 `json:"lon"`
+	Share float64 `json:"share"`
+	Size  float64 `json:"size"`
+	Tip   string  `json:"tip"`
+}
+
+type globeData struct {
+	Origin [2]float64   `json:"origin"`
+	Points []globePoint `json:"points"`
+}
+
+func newGlobe(world *geo.World, countries stats.Ranking, origin geo.Point) template.JS {
+	if world == nil {
+		return ""
+	}
+	where := map[string]geo.Country{}
+	for _, c := range world.Countries() {
+		where[c.Code] = c
+	}
+	var largest stats.Bytes
+	entries := countries.Entries()
+	for _, e := range entries {
+		if !e.Other() {
+			largest = max(largest, e.Bytes)
+		}
+	}
+	data := globeData{Origin: [2]float64{origin[1], origin[0]}, Points: []globePoint{}}
+	for _, e := range entries {
+		c, ok := where[e.Label]
+		if e.Other() || !ok || e.Bytes == 0 || largest == 0 {
+			continue
+		}
+		data.Points = append(data.Points, globePoint{
+			Code:  e.Label,
+			Name:  countryName(e.Label),
+			Lat:   math.Round(c.Lat*100) / 100,
+			Lon:   math.Round(c.Lon*100) / 100,
+			Share: math.Round(e.Fraction*10000) / 10000,
+			Size:  math.Round(math.Sqrt(float64(e.Bytes)/float64(largest))*1000) / 1000,
+			Tip:   fmt.Sprintf("%s · %s · %s", countryName(e.Label), e.Bytes, percent(e.Fraction)),
+		})
+	}
+	raw, err := json.Marshal(data)
+	if err != nil {
+		return ""
+	}
+	return template.JS(raw)
 }
 
 func newWorldMap(world *geo.World, countries stats.Ranking) *worldMap {

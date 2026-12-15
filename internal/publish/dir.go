@@ -1,6 +1,7 @@
 package publish
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"maps"
@@ -41,6 +42,9 @@ func (d Dir) Publish(files map[string][]byte) error {
 }
 
 func (d Dir) write(name string, data []byte) error {
+	if current, err := os.ReadFile(filepath.Join(d.root, name)); err == nil && bytes.Equal(current, data) {
+		return nil
+	}
 	tmp, err := os.CreateTemp(d.root, "."+name+".*")
 	if err != nil {
 		return err

@@ -67,6 +67,10 @@ type fakeRenderer struct {
 	snapshots []stats.Snapshot
 }
 
+func (f *fakeRenderer) Assets() map[string][]byte {
+	return map[string][]byte{"globe.js": []byte("js")}
+}
+
 func (f *fakeRenderer) Render(w io.Writer, s stats.Snapshot) error {
 	f.snapshots = append(f.snapshots, s)
 	_, err := fmt.Fprintf(w, "%s %s", s.Range.Slug(), s.Totals.Bytes)
@@ -170,7 +174,7 @@ func TestRunPublishesEveryRange(t *testing.T) {
 	if err := f.job.Run(context.Background(), f.now); err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"24h.html", "30d.html", "1y.html", "all.html", "index.html"} {
+	for _, name := range []string{"24h.html", "30d.html", "1y.html", "all.html", "index.html", "globe.js"} {
 		if _, ok := f.publisher.files[name]; !ok {
 			t.Errorf("%s not published", name)
 		}

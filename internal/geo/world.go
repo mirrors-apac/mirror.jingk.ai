@@ -23,10 +23,12 @@ const (
 var equalEarthM = math.Sqrt(3) / 2
 
 type Country struct {
-	Code string
-	Name string
-	Path string
-	X, Y float64
+	Code     string
+	Name     string
+	Path     string
+	X, Y     float64
+	Lon, Lat float64
+	Rings    []Ring
 }
 
 type World struct {
@@ -53,7 +55,11 @@ func NewWorld(a *Atlas, width float64) *World {
 			continue
 		}
 		x, y := p.point(r.Label[0], r.Label[1])
-		w.countries = append(w.countries, Country{Code: r.Code, Name: r.Name, Path: path, X: x, Y: y})
+		var rings []Ring
+		for _, poly := range r.Polygons {
+			rings = append(rings, poly...)
+		}
+		w.countries = append(w.countries, Country{Code: r.Code, Name: r.Name, Path: path, X: x, Y: y, Lon: r.Label[0], Lat: r.Label[1], Rings: rings})
 	}
 	return w
 }
