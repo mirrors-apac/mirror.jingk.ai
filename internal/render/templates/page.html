@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{.Title}} · {{.RangeLabel}}</title>
 <style>
-:root{--bg:#f7f7f5;--card:#fff;--ink:#18181a;--sub:#5b5a56;--muted:#8a8984;--line:rgba(0,0,0,.08);--grid:#e6e5df;--http:#2a78d6;--rsync:#eb6834;--other:#b4b2a9;--ok-bg:#e6f4ea;--ok:#1d7a3a;--warn-bg:#fdf1d8;--warn:#8a5a00;--m0:#ecebe6;--m1:#d6e6f8;--m2:#a9cbf0;--m3:#6fa6e4;--m4:#3a83d8;--m5:#1c58a3;--s0:#2a78d6;--s1:#1baf7a;--s2:#eda100;--s3:#b4b2a9}
-@media (prefers-color-scheme:dark){:root{--bg:#111111;--card:#1a1a1a;--ink:#f0efec;--sub:#c3c2b7;--muted:#898781;--line:rgba(255,255,255,.09);--grid:#2c2c2a;--http:#3987e5;--rsync:#d95926;--other:#5f5e5a;--ok-bg:#12301c;--ok:#7fd497;--warn-bg:#3a2a07;--warn:#f2c35b;--m0:#262624;--m1:#16304f;--m2:#1d4a7c;--m3:#2766ad;--m4:#3987e5;--m5:#8fbdf2;--s0:#3987e5;--s1:#199e70;--s2:#c98500;--s3:#5f5e5a}}
+:root{--bg:#f7f7f5;--card:#fff;--ink:#18181a;--sub:#5b5a56;--muted:#8a8984;--line:rgba(0,0,0,.08);--grid:#e6e5df;--http:#2a78d6;--rsync:#eb6834;--other:#b4b2a9;--ok-bg:#e6f4ea;--ok:#1d7a3a;--warn-bg:#fdf1d8;--warn:#8a5a00;--sea:#f3f4f6;--sea-in:#e9edf2;--land:#dcdbd5;--land-on:#c6d6e9;--m0:#ecebe6;--s0:#2a78d6;--s1:#1baf7a;--s2:#eda100;--s3:#b4b2a9}
+@media (prefers-color-scheme:dark){:root{--bg:#111111;--card:#1a1a1a;--ink:#f0efec;--sub:#c3c2b7;--muted:#898781;--line:rgba(255,255,255,.09);--grid:#2c2c2a;--http:#3987e5;--rsync:#d95926;--other:#5f5e5a;--ok-bg:#12301c;--ok:#7fd497;--warn-bg:#3a2a07;--warn:#f2c35b;--sea:#141517;--sea-in:#191c20;--land:#2e2f31;--land-on:#2b3a4e;--m0:#262624;--s0:#3987e5;--s1:#199e70;--s2:#c98500;--s3:#5f5e5a}}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums}
 main{max-width:1080px;margin:0 auto;padding:24px 20px 48px}
@@ -35,11 +35,23 @@ svg text{fill:var(--muted);font-size:11px}
 .b-rsync{fill:var(--rsync)}
 .bar:hover rect{opacity:.8}
 .bar.partial rect{opacity:.45}
-.map path{stroke:var(--card);stroke-width:.5;transition:opacity .1s}
-.map path:hover{stroke:var(--ink);stroke-width:1}
-.q0{fill:var(--m0)}.q1{fill:var(--m1)}.q2{fill:var(--m2)}.q3{fill:var(--m3)}.q4{fill:var(--m4)}.q5{fill:var(--m5)}
-.scale{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);margin-top:8px}
-.scale i{width:22px;height:8px;border-radius:2px;display:inline-block}
+.mapwrap{border-radius:10px;overflow:hidden;background:var(--sea)}
+.map{display:block;width:100%;height:auto;aspect-ratio:16/9;cursor:grab;touch-action:pan-y;user-select:none}
+.map.dragging{cursor:grabbing}
+.sphere{fill:var(--sea-in)}
+.land path{fill:var(--land);stroke:var(--sea-in);stroke-width:.6;vector-effect:non-scaling-stroke;stroke-linejoin:round}
+.land path.listed{fill:var(--land-on)}
+.bubbles circle{fill:var(--http);fill-opacity:.5;stroke:var(--http);stroke-width:1.2;vector-effect:non-scaling-stroke;transition:fill-opacity .12s}
+.bubbles circle.hl{fill-opacity:.9;stroke:var(--ink);stroke-width:1.6}
+.tools{display:flex;gap:4px}
+.tools button{font:inherit;font-size:12px;color:var(--sub);background:transparent;border:1px solid var(--line);border-radius:7px;padding:3px 10px;cursor:pointer;min-width:30px}
+.tools button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.tools button:hover{border-color:var(--muted)}
+.hint{color:var(--muted);font-size:12px;margin:8px 0 0}
+tr[data-code]{cursor:default}
+tr.hl td{background:var(--line)}
+tr.hl td:first-child{border-radius:6px 0 0 6px}
+tr.hl td:last-child{border-radius:0 6px 6px 0}
 table{width:100%;border-collapse:collapse;font-size:13px}
 td{padding:5px 0}
 td.name{width:34%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:0}
@@ -96,18 +108,20 @@ footer{color:var(--muted);font-size:12px;margin-top:20px}
 
 {{with .Map}}
 <section class="card" style="margin-top:12px">
-<h2>Where traffic goes</h2>
-<svg class="map" viewBox="{{.ViewBox}}" width="100%" role="img" aria-label="World map shaded by traffic per country">
-{{range .Countries}}<path class="q{{.Bucket}}" d="{{.Path}}" data-tip="{{.Tip}}"><title>{{.Tip}}</title></path>{{end}}
-</svg>
-<div class="scale">less <i class="q1" style="background:var(--m1)"></i><i style="background:var(--m2)"></i><i style="background:var(--m3)"></i><i style="background:var(--m4)"></i><i style="background:var(--m5)"></i> more</div>
+<div class="head"><h2>Where traffic goes</h2><div class="tools" role="group" aria-label="Map view"><button type="button" data-view="fit" aria-pressed="true">Traffic</button><button type="button" data-view="world" aria-pressed="false">World</button><button type="button" data-zoom="0.7" aria-label="Zoom in">+</button><button type="button" data-zoom="1.4" aria-label="Zoom out">&minus;</button></div></div>
+<div class="mapwrap"><svg class="map" id="map" viewBox="{{.FitBox}}" data-world="{{.ViewBox}}" data-fit="{{.FitBox}}" role="img" aria-label="World map with a circle per country sized by traffic">
+<path class="sphere" d="{{.Sphere}}"/>
+<g class="land">{{range .Land}}<path{{if .Listed}} class="listed"{{end}} d="{{.Path}}"/>{{end}}</g>
+<g class="bubbles">{{range .Bubbles}}<circle cx="{{.CX}}" cy="{{.CY}}" r="{{.R}}" data-r="{{.R}}" data-code="{{.Code}}" data-tip="{{.Tip}}"><title>{{.Tip}}</title></circle>{{end}}</g>
+</svg></div>
+<p class="hint">Drag to pan. Pinch, or hold Ctrl or &#8984; and scroll, to zoom. Circle area follows traffic.</p>
 </section>
 {{end}}
 
 <section class="grid">
 <div class="card">
 <h2>Top countries</h2>
-<table>{{range .Countries}}<tr{{if .Other}} class="other"{{end}}><td class="name" title="{{.Label}}">{{.Label}}</td><td class="track"><div class="fill" style="width:{{.Width}}%"></div></td><td class="num">{{.Bytes}}</td><td class="pct">{{.Percent}}</td></tr>{{else}}<tr><td class="sub">No traffic yet</td></tr>{{end}}</table>
+<table>{{range .Countries}}<tr{{if .Other}} class="other"{{else}} data-code="{{.Code}}"{{end}}><td class="name" title="{{.Label}}">{{.Label}}</td><td class="track"><div class="fill" style="width:{{.Width}}%"></div></td><td class="num">{{.Bytes}}</td><td class="pct">{{.Percent}}</td></tr>{{else}}<tr><td class="sub">No traffic yet</td></tr>{{end}}</table>
 </div>
 <div class="card">
 <h2>Top repos</h2>
@@ -130,11 +144,43 @@ footer{color:var(--muted);font-size:12px;margin-top:20px}
 </main>
 <div id="tip" role="tooltip"></div>
 <script>
-(()=>{const t=document.getElementById("tip");let on=null;
-document.addEventListener("pointermove",e=>{const el=e.target.closest("[data-tip]");if(!el){t.style.opacity=0;on=null;return}
-if(el!==on){t.textContent=el.dataset.tip;on=el}
-const x=Math.min(e.clientX+14,innerWidth-t.offsetWidth-8);t.style.left=x+"px";t.style.top=(e.clientY+16)+"px";t.style.opacity=1});
-document.querySelectorAll("svg title").forEach(n=>n.remove());})();
+(()=>{
+const tip=document.getElementById("tip");let on=null;
+document.querySelectorAll("svg title").forEach(n=>n.remove());
+const mark=(code,lit)=>document.querySelectorAll('[data-code="'+code+'"]').forEach(n=>n.classList.toggle("hl",lit));
+let lit=null;
+document.addEventListener("pointermove",e=>{
+const el=e.target.closest("[data-tip]");
+const code=(e.target.closest("[data-code]")||{}).dataset?.code||null;
+if(code!==lit){if(lit)mark(lit,false);if(code)mark(code,true);lit=code}
+if(!el){tip.style.opacity=0;on=null;return}
+if(el!==on){tip.textContent=el.dataset.tip;on=el}
+tip.style.left=Math.min(e.clientX+14,innerWidth-tip.offsetWidth-8)+"px";tip.style.top=(e.clientY+16)+"px";tip.style.opacity=1});
+const svg=document.getElementById("map");if(!svg)return;
+const num=s=>s.split(" ").map(Number);
+const world=num(svg.dataset.world),fit=num(svg.dataset.fit);let vb=fit.slice(),anim=0;
+const circles=[...svg.querySelectorAll("circle")];
+const clamp=b=>{const w=Math.min(world[2],Math.max(world[2]/30,b[2])),h=w*world[3]/world[2];
+const cx=Math.min(Math.max(b[0]+b[2]/2,world[0]),world[0]+world[2]),cy=Math.min(Math.max(b[1]+b[3]/2,world[1]),world[1]+world[3]);return[cx-w/2,cy-h/2,w,h]};
+const draw=()=>{svg.setAttribute("viewBox",vb.map(v=>v.toFixed(2)).join(" "));const k=Math.pow(vb[2]/fit[2],.85);circles.forEach(c=>c.setAttribute("r",(c.dataset.r*k).toFixed(2)))};
+const go=(t,ms=320)=>{cancelAnimationFrame(anim);const a=vb.slice(),b=clamp(t),t0=performance.now();
+const step=n=>{const p=Math.min(1,(n-t0)/ms),q=1-Math.pow(1-p,3);vb=a.map((v,i)=>v+(b[i]-v)*q);draw();if(p<1)anim=requestAnimationFrame(step)};anim=requestAnimationFrame(step)};
+const zoomAt=(f,cx,cy)=>{const w=vb[2]*f,h=vb[3]*f;return[cx-(cx-vb[0])*f,cy-(cy-vb[1])*f,w,h]};
+const toSvg=(x,y)=>{const r=svg.getBoundingClientRect();return[vb[0]+(x-r.left)/r.width*vb[2],vb[1]+(y-r.top)/r.height*vb[3]]};
+const press=v=>document.querySelectorAll("[data-view]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.view===v));
+document.querySelectorAll("[data-view]").forEach(b=>b.addEventListener("click",()=>{press(b.dataset.view);go(b.dataset.view==="world"?world:fit)}));
+document.querySelectorAll("[data-zoom]").forEach(b=>b.addEventListener("click",()=>{press("");go(zoomAt(+b.dataset.zoom,vb[0]+vb[2]/2,vb[1]+vb[3]/2),220)}));
+svg.addEventListener("wheel",e=>{if(!e.ctrlKey&&!e.metaKey)return;e.preventDefault();cancelAnimationFrame(anim);press("");const[cx,cy]=toSvg(e.clientX,e.clientY);vb=clamp(zoomAt(Math.exp(e.deltaY*.01),cx,cy));draw()},{passive:false});
+const pts=new Map();let pinch=0;
+svg.addEventListener("pointerdown",e=>{svg.setPointerCapture(e.pointerId);pts.set(e.pointerId,[e.clientX,e.clientY]);svg.classList.add("dragging");cancelAnimationFrame(anim);
+if(pts.size===2){const[a,b]=[...pts.values()];pinch=Math.hypot(a[0]-b[0],a[1]-b[1])}});
+svg.addEventListener("pointermove",e=>{if(!pts.has(e.pointerId))return;const prev=pts.get(e.pointerId),r=svg.getBoundingClientRect();
+if(pts.size===1){press("");vb=clamp([vb[0]-(e.clientX-prev[0])/r.width*vb[2],vb[1]-(e.clientY-prev[1])/r.height*vb[3],vb[2],vb[3]]);pts.set(e.pointerId,[e.clientX,e.clientY]);draw();return}
+pts.set(e.pointerId,[e.clientX,e.clientY]);const[a,b]=[...pts.values()],d=Math.hypot(a[0]-b[0],a[1]-b[1]);if(!pinch||!d)return;
+const[cx,cy]=toSvg((a[0]+b[0])/2,(a[1]+b[1])/2);press("");vb=clamp(zoomAt(pinch/d,cx,cy));pinch=d;draw()});
+const up=e=>{pts.delete(e.pointerId);pinch=0;if(!pts.size)svg.classList.remove("dragging")};
+svg.addEventListener("pointerup",up);svg.addEventListener("pointercancel",up);
+})();
 </script>
 </body>
 </html>

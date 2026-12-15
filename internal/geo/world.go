@@ -1,13 +1,15 @@
 package geo
 
 import (
-	"encoding/json"
-	"fmt"
-	"io"
+	"bytes"
+	_ "embed"
 	"math"
 	"strconv"
 	"strings"
 )
+
+//go:embed world.json
+var embeddedAtlas []byte
 
 const (
 	equalEarthA1 = 1.340264
@@ -24,67 +26,44 @@ type Country struct {
 	Code string
 	Name string
 	Path string
+	X, Y float64
 }
 
 type World struct {
 	countries []Country
+	sphere    string
 	width     float64
 	height    float64
 }
 
-type featureCollection struct {
-	Type     string `json:"type"`
-	Features []struct {
-		Properties map[string]any `json:"properties"`
-		Geometry   struct {
-			Type        string          `json:"type"`
-			Coordinates json.RawMessage `json:"coordinates"`
-		} `json:"geometry"`
-	} `json:"features"`
+func Default(width float64) (*World, error) {
+	a, err := ReadAtlas(bytes.NewReader(embeddedAtlas))
+	if err != nil {
+		return nil, err
+	}
+	return NewWorld(a, width), nil
 }
 
-func Load(r io.Reader, width float64) (*World, error) {
-	var fc featureCollection
-	if err := json.NewDecoder(r).Decode(&fc); err != nil {
-		return nil, fmt.Errorf("decode geojson: %w", err)
-	}
-	if fc.Type != "FeatureCollection" {
-		return nil, fmt.Errorf("geojson type %q, want FeatureCollection", fc.Type)
-	}
-
+func NewWorld(a *Atlas, width float64) *World {
 	p := newProjection(width)
-	w := &World{width: p.width, height: p.height}
-	for _, f := range fc.Features {
-		code := countryCode(f.Properties)
-		if code == "" {
-			continue
-		}
-		var polygons [][][][2]float64
-		switch f.Geometry.Type {
-		case "Polygon":
-			var poly [][][2]float64
-			if err := json.Unmarshal(f.Geometry.Coordinates, &poly); err != nil {
-				return nil, fmt.Errorf("%s polygon: %w", code, err)
-			}
-			polygons = [][][][2]float64{poly}
-		case "MultiPolygon":
-			if err := json.Unmarshal(f.Geometry.Coordinates, &polygons); err != nil {
-				return nil, fmt.Errorf("%s multipolygon: %w", code, err)
-			}
-		default:
-			continue
-		}
-		path := p.path(polygons)
+	w := &World{width: p.width, height: p.height, sphere: p.sphere()}
+	for _, r := range a.Regions() {
+		path := p.path(r.Polygons)
 		if path == "" {
 			continue
 		}
-		w.countries = append(w.countries, Country{Code: code, Name: stringProperty(f.Properties, "NAME", "name", "ADMIN"), Path: path})
+		x, y := p.point(r.Label[0], r.Label[1])
+		w.countries = append(w.countries, Country{Code: r.Code, Name: r.Name, Path: path, X: x, Y: y})
 	}
-	return w, nil
+	return w
 }
 
 func (w *World) Countries() []Country {
 	return w.countries
+}
+
+func (w *World) Sphere() string {
+	return w.sphere
 }
 
 func (w *World) Width() float64 {
@@ -93,23 +72,6 @@ func (w *World) Width() float64 {
 
 func (w *World) Height() float64 {
 	return w.height
-}
-
-func countryCode(props map[string]any) string {
-	code := strings.ToUpper(stringProperty(props, "ISO_A2_EH", "ISO_A2", "iso_a2"))
-	if len(code) != 2 {
-		return ""
-	}
-	return code
-}
-
-func stringProperty(props map[string]any, keys ...string) string {
-	for _, k := range keys {
-		if s, ok := props[k].(string); ok && s != "" && s != "-99" {
-			return s
-		}
-	}
-	return ""
 }
 
 type projection struct {
@@ -134,13 +96,24 @@ func (p projection) point(lon, lat float64) (float64, float64) {
 	return p.width/2 + x*p.scale, p.height/2 - y*p.scale
 }
 
-func (p projection) path(polygons [][][][2]float64) string {
+func (p projection) sphere() string {
+	var ring Ring
+	for lat := -90.0; lat <= 90; lat += 5 {
+		ring = append(ring, Point{-180, lat})
+	}
+	for lat := 90.0; lat >= -90; lat -= 5 {
+		ring = append(ring, Point{180, lat})
+	}
+	return p.path([]Polygon{{ring}})
+}
+
+func (p projection) path(polygons []Polygon) string {
 	var b strings.Builder
 	for _, poly := range polygons {
 		for _, ring := range poly {
+			var ringPath strings.Builder
 			var last string
 			points := 0
-			start := b.Len()
 			for _, c := range ring {
 				x, y := p.point(c[0], c[1])
 				pt := strconv.FormatFloat(x, 'f', 1, 64) + "," + strconv.FormatFloat(y, 'f', 1, 64)
@@ -148,21 +121,18 @@ func (p projection) path(polygons [][][][2]float64) string {
 					continue
 				}
 				if points == 0 {
-					b.WriteString("M")
+					ringPath.WriteString("M")
 				} else {
-					b.WriteString("L")
+					ringPath.WriteString("L")
 				}
-				b.WriteString(pt)
+				ringPath.WriteString(pt)
 				last = pt
 				points++
 			}
-			if points < 3 {
-				truncated := b.String()[:start]
-				b.Reset()
-				b.WriteString(truncated)
-				continue
+			if points >= 3 {
+				b.WriteString(ringPath.String())
+				b.WriteString("Z")
 			}
-			b.WriteString("Z")
 		}
 	}
 	return b.String()

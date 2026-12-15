@@ -1,8 +1,10 @@
 package render
 
 import (
+	"cmp"
 	"fmt"
 	"math"
+	"slices"
 	"strings"
 	"time"
 
@@ -21,8 +23,8 @@ const (
 	chartTop     = 8.0
 	chartBottom  = 24.0
 	chartTicks   = 4
+	mapAspect    = 16.0 / 9.0
 	maxDailyBars = 92
-	mapBuckets   = 5
 )
 
 type navItem struct {
@@ -88,16 +90,25 @@ type chart struct {
 	Labels        []xLabel
 }
 
-type mapCountry struct {
-	Code   string
+type mapLand struct {
 	Path   string
-	Bucket int
-	Tip    string
+	Listed bool
+}
+
+type bubble struct {
+	Code string
+	CX   string
+	CY   string
+	R    string
+	Tip  string
 }
 
 type worldMap struct {
-	ViewBox   string
-	Countries []mapCountry
+	ViewBox string
+	FitBox  string
+	Sphere  string
+	Land    []mapLand
+	Bubbles []bubble
 }
 
 type view struct {
@@ -195,9 +206,17 @@ func coord(f float64) string {
 	return fmt.Sprintf("%.1f", f)
 }
 
+var shortNames = map[string]string{
+	"HK": "Hong Kong",
+	"MO": "Macau",
+}
+
 func countryName(code string) string {
 	if code == stats.OtherLabel {
 		return code
+	}
+	if name, ok := shortNames[code]; ok {
+		return name
 	}
 	region, err := language.ParseRegion(code)
 	if err != nil {
@@ -378,31 +397,90 @@ func newWorldMap(world *geo.World, countries stats.Ranking) *worldMap {
 	shown := map[string]stats.Entry{}
 	var largest stats.Bytes
 	for _, e := range countries.Entries() {
-		if e.Other() {
+		if e.Other() || e.Bytes == 0 {
 			continue
 		}
 		shown[e.Label] = e
 		largest = max(largest, e.Bytes)
 	}
 
-	m := &worldMap{ViewBox: fmt.Sprintf("0 0 %s %s", coord(world.Width()), coord(world.Height()))}
+	full := box{w: world.Width(), h: world.Height()}
+	whole := aspectBox(full, mapAspect)
+	m := &worldMap{ViewBox: whole.String(), Sphere: world.Sphere()}
+
+	type placed struct {
+		entry stats.Entry
+		x, y  float64
+	}
+	var marks []placed
 	for _, c := range world.Countries() {
-		mc := mapCountry{Code: c.Code, Path: c.Path, Tip: countryName(c.Code) + " · not listed"}
-		if e, ok := shown[c.Code]; ok {
-			mc.Bucket = mapBucket(e.Bytes, largest)
-			mc.Tip = fmt.Sprintf("%s · %s · %s", countryName(c.Code), e.Bytes, percent(e.Fraction))
+		e, ok := shown[c.Code]
+		m.Land = append(m.Land, mapLand{Path: c.Path, Listed: ok})
+		if ok {
+			marks = append(marks, placed{entry: e, x: c.X, y: c.Y})
 		}
-		m.Countries = append(m.Countries, mc)
+	}
+
+	fit := whole
+	if len(marks) > 0 {
+		lo, hi := [2]float64{math.Inf(1), math.Inf(1)}, [2]float64{math.Inf(-1), math.Inf(-1)}
+		for _, p := range marks {
+			lo = [2]float64{math.Min(lo[0], p.x), math.Min(lo[1], p.y)}
+			hi = [2]float64{math.Max(hi[0], p.x), math.Max(hi[1], p.y)}
+		}
+		fit = fitBox(lo, hi, full)
+	}
+	m.FitBox = fit.String()
+
+	slices.SortFunc(marks, func(a, b placed) int { return cmp.Compare(b.entry.Bytes, a.entry.Bytes) })
+	for _, p := range marks {
+		m.Bubbles = append(m.Bubbles, bubble{
+			Code: p.entry.Label,
+			CX:   coord(p.x),
+			CY:   coord(p.y),
+			R:    fmt.Sprintf("%.2f", bubbleRadius(p.entry.Bytes, largest, fit.w)),
+			Tip:  fmt.Sprintf("%s · %s · %s", countryName(p.entry.Label), p.entry.Bytes, percent(p.entry.Fraction)),
+		})
 	}
 	return m
 }
 
-func mapBucket(v, largest stats.Bytes) int {
-	if v == 0 || largest == 0 {
+type box struct {
+	x, y, w, h float64
+}
+
+func (b box) String() string {
+	return fmt.Sprintf("%s %s %s %s", coord(b.x), coord(b.y), coord(b.w), coord(b.h))
+}
+
+func aspectBox(b box, aspect float64) box {
+	w, h := b.w, b.h
+	if w/h < aspect {
+		w = h * aspect
+	} else {
+		h = w / aspect
+	}
+	return box{x: b.x + (b.w-w)/2, y: b.y + (b.h-h)/2, w: w, h: h}
+}
+
+func fitBox(lo, hi [2]float64, full box) box {
+	const padding = 0.12
+	const minShare = 0.2
+	w := math.Max((hi[0]-lo[0])*(1+2*padding), full.w*minShare)
+	h := math.Max((hi[1]-lo[1])*(1+2*padding), full.w*minShare/mapAspect)
+	fitted := aspectBox(box{x: (lo[0] + hi[0] - w) / 2, y: (lo[1] + hi[1] - h) / 2, w: w, h: h}, mapAspect)
+	whole := aspectBox(full, mapAspect)
+	if fitted.w > whole.w {
+		return whole
+	}
+	return fitted
+}
+
+func bubbleRadius(v, largest stats.Bytes, viewWidth float64) float64 {
+	if largest == 0 {
 		return 0
 	}
-	ratio := math.Log1p(float64(v)) / math.Log1p(float64(largest))
-	floor := math.Log1p(float64(largest)/1000) / math.Log1p(float64(largest))
-	scaled := (ratio - floor) / (1 - floor)
-	return min(mapBuckets, max(1, int(math.Ceil(scaled*mapBuckets))))
+	biggest := viewWidth * 0.04
+	smallest := viewWidth * 0.006
+	return math.Max(smallest, biggest*math.Sqrt(float64(v)/float64(largest)))
 }

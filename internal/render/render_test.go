@@ -2,6 +2,7 @@ package render
 
 import (
 	"bytes"
+	"math"
 	"strings"
 	"testing"
 	"time"
@@ -41,25 +42,42 @@ func TestNiceCeil(t *testing.T) {
 	}
 }
 
-func TestMapBucket(t *testing.T) {
-	const largest = stats.Bytes(14e12)
-	cases := []struct {
-		v    stats.Bytes
-		want int
-	}{
-		{0, 0},
-		{largest, 5},
-		{1, 1},
-		{largest / 2, 5},
-		{largest / 30, 3},
+func TestBubbleRadius(t *testing.T) {
+	if r := bubbleRadius(100, 100, 500); r != 20 {
+		t.Errorf("largest = %v", r)
 	}
-	for _, c := range cases {
-		if got := mapBucket(c.v, largest); got != c.want {
-			t.Errorf("mapBucket(%d) = %d, want %d", c.v, got, c.want)
-		}
+	if r := bubbleRadius(25, 100, 500); r != 10 {
+		t.Errorf("a quarter of the traffic must be half the radius, got %v", r)
 	}
-	if mapBucket(5, 0) != 0 {
-		t.Error("no data must stay unshaded")
+	if r := bubbleRadius(1, 1e12, 500); r != 3 {
+		t.Errorf("tiny countries keep a visible minimum, got %v", r)
+	}
+	if bubbleRadius(5, 0, 500) != 0 {
+		t.Error("no data, no bubble")
+	}
+}
+
+func TestFitBoxFramesTheData(t *testing.T) {
+	full := box{w: 960, h: 467}
+	b := fitBox([2]float64{680, 100}, [2]float64{830, 320}, full)
+	if math.Abs(b.w/b.h-mapAspect) > 1e-9 {
+		t.Errorf("aspect = %v", b.w/b.h)
+	}
+	if b.x > 680 || b.x+b.w < 830 || b.y > 100 || b.y+b.h < 320 {
+		t.Errorf("box %+v does not contain the data", b)
+	}
+	if cx := b.x + b.w/2; math.Abs(cx-755) > 1e-6 {
+		t.Errorf("box is not centred on the data: %v", cx)
+	}
+
+	single := fitBox([2]float64{750, 230}, [2]float64{750, 230}, full)
+	if single.w < full.w*0.2-1e-9 {
+		t.Errorf("one country must not zoom in all the way: %+v", single)
+	}
+
+	spread := fitBox([2]float64{0, 0}, [2]float64{960, 467}, full)
+	if spread != aspectBox(full, mapAspect) {
+		t.Errorf("data everywhere must show the whole world: %+v", spread)
 	}
 }
 
@@ -147,12 +165,13 @@ func snapshot(t *testing.T) stats.Snapshot {
 }
 
 func TestRenderPage(t *testing.T) {
-	world, err := geo.Load(strings.NewReader(`{"type":"FeatureCollection","features":[
-		{"properties":{"ISO_A2":"SG"},"geometry":{"type":"Polygon","coordinates":[[[103,1],[104,1],[104,2],[103,1]]]}},
-		{"properties":{"ISO_A2":"US"},"geometry":{"type":"Polygon","coordinates":[[[-100,30],[-90,30],[-90,40],[-100,30]]]}}]}`), 960)
+	atlas, err := geo.ReadAtlas(strings.NewReader(`{"regions":[
+		{"code":"SG","name":"Singapore","label":[103.8,1.35],"polygons":[[[[103,1],[104,1],[104,2],[103,1]]]]},
+		{"code":"US","name":"United States","label":[-98,39],"polygons":[[[[-100,30],[-90,30],[-90,40],[-100,30]]]]}]}`))
 	if err != nil {
 		t.Fatal(err)
 	}
+	world := geo.NewWorld(atlas, 960)
 	sg, _ := time.LoadLocation("Asia/Singapore")
 	r, err := New("mirrors-apac", world, sg)
 	if err != nil {
@@ -179,8 +198,9 @@ func TestRenderPage(t *testing.T) {
 		"1 not in sync",
 		"Fedora",
 		"43 70%",
-		`class="q5"`,
-		"United States · not listed",
+		`data-code="SG" data-tip="Singapore · 2.0 TB · 57.1%"`,
+		`<tr data-code="SG">`,
+		`class="listed"`,
 		"&lt;script&gt;alert(1)&lt;/script&gt;",
 		"No IP addresses are published",
 	} {
@@ -191,7 +211,7 @@ func TestRenderPage(t *testing.T) {
 	if strings.Contains(html, "<script>alert(1)") {
 		t.Error("repo name was not escaped")
 	}
-	if strings.Contains(html, "United States · 500") {
+	if strings.Contains(html, `data-code="US"`) {
 		t.Error("a country below the client threshold leaked onto the map")
 	}
 }

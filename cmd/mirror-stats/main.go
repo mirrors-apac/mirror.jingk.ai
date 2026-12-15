@@ -46,7 +46,7 @@ func main() {
 	var o options
 	fs.StringVar(&o.title, "title", env("MIRROR_STATS_TITLE", "mirrors-apac"), "page title")
 	fs.StringVar(&o.out, "out", env("MIRROR_STATS_OUT", "out"), "directory the pages are published into")
-	fs.StringVar(&o.world, "world", env("MIRROR_STATS_WORLD", ""), "country geometry as GeoJSON; empty hides the map")
+	fs.StringVar(&o.world, "world", env("MIRROR_STATS_WORLD", ""), "atlas JSON from worldgen; empty uses the embedded one")
 	fs.StringVar(&o.timezone, "timezone", env("MIRROR_STATS_TIMEZONE", "Asia/Singapore"), "timezone days are counted in")
 	fs.StringVar(&o.start, "start", env("MIRROR_STATS_START", ""), "first day of the ledger, YYYY-MM-DD")
 	fs.IntVar(&o.retention, "retention-days", 90, "how far back missing days are filled from VictoriaMetrics")
@@ -149,16 +149,9 @@ func calendar(o options) (*time.Location, stats.Day, error) {
 }
 
 func output(o options, loc *time.Location) (*render.Renderer, publish.Dir, error) {
-	var world *geo.World
-	if o.world != "" {
-		f, err := os.Open(o.world)
-		if err != nil {
-			return nil, publish.Dir{}, err
-		}
-		defer f.Close()
-		if world, err = geo.Load(f, 960); err != nil {
-			return nil, publish.Dir{}, err
-		}
+	world, err := loadWorld(o.world)
+	if err != nil {
+		return nil, publish.Dir{}, err
 	}
 	renderer, err := render.New(o.title, world, loc)
 	if err != nil {
@@ -169,4 +162,21 @@ func output(o options, loc *time.Location) (*render.Renderer, publish.Dir, error
 		return nil, publish.Dir{}, err
 	}
 	return renderer, publisher, nil
+}
+
+func loadWorld(path string) (*geo.World, error) {
+	const width = 960
+	if path == "" {
+		return geo.Default(width)
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	atlas, err := geo.ReadAtlas(f)
+	if err != nil {
+		return nil, err
+	}
+	return geo.NewWorld(atlas, width), nil
 }
