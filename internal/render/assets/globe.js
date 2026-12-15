@@ -118,8 +118,11 @@ function start(data) {
           float core = smoothstep(0.3, 0.75, night.r);
           vec3 city = (vec3(1.0, 0.66, 0.3) * glow * 1.5 + vec3(1.0, 0.92, 0.75) * core * 0.9) * lights;
           float ocean = smoothstep(0.04, 0.22, night.b - night.r);
-          vec3 base = mix(vec3(0.05, 0.053, 0.062), vec3(0.006, 0.02, 0.05), ocean);
-          vec3 day = vec3(0.05, 0.1, 0.2) * smoothstep(0.1, 1.0, lit);
+          float sunlit = smoothstep(-0.2, 0.9, lit);
+          vec3 land = vec3(0.12, 0.125, 0.13) * (0.75 + 1.6 * sunlit);
+          vec3 sea = vec3(0.008, 0.024, 0.06) + vec3(0.02, 0.05, 0.11) * sunlit;
+          vec3 base = mix(land, sea, ocean);
+          vec3 day = vec3(0.02, 0.04, 0.08) * sunlit;
           float rim = pow(1.0 - max(dot(n, vec3(0.0, 0.0, 1.0)), 0.0), 3.5);
           vec3 color = base + city + day + rim * vec3(0.15, 0.35, 0.85) * (0.3 + 0.7 * max(lit, 0.0));
           gl_FragColor = vec4(color, 1.0);
