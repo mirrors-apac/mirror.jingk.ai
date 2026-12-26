@@ -1,8 +1,29 @@
-# mirror
+# mirror.jingk.ai
 
-A public Linux mirror for Kubernetes: the images that sync it and the chart that serves it.
+A Linux mirror in the Singapore region. Serving APAC users.
 
-Something missing or out of date on the mirror? [Open an issue](https://github.com/mirrors-apac/mirror/issues).
+If you would like your distribution to be mirrored, please open an issue with an rsync upstream.
+
+Inspired by my friends running mirrors:
+- [Andrew](https://mirror.0x.sg) 
+- [Kenny](https://mirror.aktkn.sg) 
+- [Likang](https://mirror.kst.asia/)
+
+### Why run a mirror?
+
+Too many of the smaller distributions that I utilise have only one mirror in the region. 
+
+As several of my colleagues use Arch and alpine quite frequently, I decided it was probably simpler to set up my own mirror to resolve any synchronisation issues.
+
+You can check my mirror status from [Archlinux](https://archlinux.org/mirrors/jingk.ai/) here.
+
+| [Http](http://mirror.jingk.ai)  | [Https](https://mirror.jingk.ai) | [Rsync](rsync://mirror.jingk.ai) |
+| ------------- | ------------- | ------------- | 
+| :white_check_mark:	 | :white_check_mark:	 | :white_check_mark: |
+
+## What is in this repository
+
+The images that sync the mirror and the chart that serves it on Kubernetes.
 
 | Folder | What it holds |
 |---|---|
@@ -74,3 +95,10 @@ Each image and the chart have their own version. Pushing one of these tags runs 
 | `mirror-sync-v<version>` | `ghcr.io/mirrors-apac/mirror-sync` |
 | `mirror-rsyncd-v<version>` | `ghcr.io/mirrors-apac/mirror-rsyncd` |
 | `mirror-chart-v<version>` | `oci://ghcr.io/mirrors-apac/charts/mirror` |
+
+## Contact
+
+We prefer github issues. If you do not receive a response, please reach out via email.
+
+* [Jingkai Tan](mailto:contact@jingk.ai?subject=[Mirror]mirror.jingk.ai%20issues)
+* [Likang Tan](mailto:tanlikang11@gmail.com?subject=[Mirror]mirror.jingk.ai%20issues)

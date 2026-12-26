@@ -2,7 +2,7 @@ name: mirror
 
 on:
   push:
-    branches: [main]
+    branches: [master, kubernetes]
     paths: ["images/**", "chart/**", ".github/workflows/mirror.yml"]
     tags: ["mirror-rsyncd-v*", "mirror-sync-v*", "mirror-chart-v*"]
   pull_request:
