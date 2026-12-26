@@ -36,4 +36,11 @@ done
 web=$(awk '$1 == "image:" && $2 ~ /caddy/ {print $2}' "$rendered")
 docker run --rm -v "$chart/files:/etc/caddy:ro" "$web" caddy validate --config /etc/caddy/Caddyfile > /dev/null 2>&1 || fail "Caddyfile is not valid"
 
+page=$(docker run --rm -v "$chart/files:/etc/caddy:ro" "$web" sh -c '
+  mkdir -p /srv/mirror/alpine
+  caddy start --config /etc/caddy/Caddyfile > /dev/null 2>&1
+  wget -q -O - --header "Host: mirror.example.org" http://127.0.0.1:8080/
+')
+grep -qF 'href="./alpine/"' <<< "$page" || fail "folder pages are empty on the mirror's own domain"
+
 echo "chart ok"
