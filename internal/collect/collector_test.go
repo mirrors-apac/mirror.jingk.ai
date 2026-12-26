@@ -133,6 +133,28 @@ func TestWindowBuildsAggregate(t *testing.T) {
 	}
 }
 
+func TestWindowNamesTheDaysItCovers(t *testing.T) {
+	sg, _ := time.LoadLocation("Asia/Singapore")
+	day, _ := stats.ParseDay("2026-12-14")
+	queries := testQueries()
+	queries.Machines = `machines{day=~"$days"}[$window]`
+	for name, tc := range map[string]struct {
+		from, to time.Time
+		want     string
+	}{
+		"closed day":    {day.Start(sg), day.End(sg), `{day=~"2026-12-14"}`},
+		"last 24 hours": {day.Start(sg).Add(-9 * time.Hour), day.Start(sg).Add(15 * time.Hour), `{day=~"2026-12-13|2026-12-14"}`},
+	} {
+		f := &fakeQuerier{}
+		if _, err := NewCollector(f, queries, sg, time.Hour).Window(context.Background(), day, tc.from, tc.to); err != nil {
+			t.Fatal(err)
+		}
+		if !slices.ContainsFunc(f.calls, func(c call) bool { return strings.Contains(c.query, tc.want) }) {
+			t.Errorf("%s: no query names %s", name, tc.want)
+		}
+	}
+}
+
 func TestWindowRejectsEmptyWindow(t *testing.T) {
 	c := NewCollector(&fakeQuerier{}, testQueries(), time.UTC, time.Hour)
 	now := time.Now()

@@ -14,6 +14,7 @@ import (
 
 const (
 	windowPlaceholder = "$window"
+	daysPlaceholder   = "$days"
 	unknownLabel      = "unknown"
 )
 
@@ -32,11 +33,11 @@ type Queries struct {
 
 func DefaultQueries() Queries {
 	return Queries{
-		Bytes:           `sum by (repo, country, protocol) (increase(mirror_bytes_total[$window]))`,
-		Requests:        `sum by (repo, country, protocol) (increase(mirror_requests_total[$window]))`,
-		Machines:        `sum(last_over_time(mirror_machines_daily[$window]))`,
-		CountryMachines: `sum by (country) (last_over_time(mirror_country_machines_daily[$window]))`,
-		Releases:        `sum by (distro, release) (last_over_time(mirror_release_machines_daily[$window]))`,
+		Bytes:           `sum by (repo, country, protocol) (increase_pure(mirror_bytes_total[$window]))`,
+		Requests:        `sum by (repo, country, protocol) (increase_pure(mirror_requests_total[$window]))`,
+		Machines:        `max(max_over_time(mirror_machines_daily{day=~"$days"}[$window]))`,
+		CountryMachines: `max by (country) (max_over_time(mirror_country_machines_daily{day=~"$days"}[$window]))`,
+		Releases:        `max by (distro, release) (max_over_time(mirror_release_machines_daily{day=~"$days"}[$window]))`,
 		UpstreamLag:     `max by (repo) (mirror_upstream_lag_seconds)`,
 	}
 }
@@ -57,7 +58,7 @@ func (c *Collector) Window(ctx context.Context, day stats.Day, from, to time.Tim
 		return stats.Aggregate{}, fmt.Errorf("empty window %s to %s", from, to)
 	}
 	window := strconv.FormatInt(int64(to.Sub(from)/time.Second), 10) + "s"
-	expand := strings.NewReplacer(windowPlaceholder, window).Replace
+	expand := strings.NewReplacer(windowPlaceholder, window, daysPlaceholder, c.daysBetween(from, to)).Replace
 
 	bytes, err := c.querier.Query(ctx, expand(c.queries.Bytes), to)
 	if err != nil {
@@ -87,6 +88,15 @@ func (c *Collector) Window(ctx context.Context, day stats.Day, from, to time.Tim
 		Machines:        []stats.DailyMachines{{Day: day, Machines: sumCounts(machines)}},
 	}
 	return agg.DailyFromTraffic(day), nil
+}
+
+func (c *Collector) daysBetween(from, to time.Time) string {
+	last := stats.DayOf(to.Add(-time.Nanosecond), c.loc)
+	var days []string
+	for d := stats.DayOf(from, c.loc); !last.Before(d); d = d.Next() {
+		days = append(days, d.String())
+	}
+	return strings.Join(days, "|")
 }
 
 func (c *Collector) Day(ctx context.Context, day stats.Day) (stats.Aggregate, error) {
