@@ -1,0 +1,9 @@
+host: mirror.example.org
+
+gateway:
+  name: public
+  namespace: istio-ingress
+
+mirrors:
+  alpine: Alpine Linux (https://alpinelinux.org/)
+  debian: Debian (https://www.debian.org/)

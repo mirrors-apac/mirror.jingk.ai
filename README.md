@@ -1,15 +1,45 @@
-# mirror-images
+# mirror
 
-Container images for the mirrorsapac Linux mirrors.
+A public Linux mirror for Kubernetes: the images that sync it and the chart that serves it.
+
+Something missing or out of date on the mirror? [Open an issue](https://github.com/mirrors-apac/mirror/issues).
+
+| Folder | What it holds |
+|---|---|
+| `images/` | the container images that sync the mirrors and serve them over rsync |
+| `chart/` | the Helm chart that serves them: Caddy for HTTP, rsyncd, and their gateway routes |
+
+On our cluster, a mirror operator runs `mirror-sync` on a schedule for each mirror and creates the volumes the chart reads.
+
+## Chart
+
+```
+helm install mirror oci://ghcr.io/mirrors-apac/charts/mirror -f values.yaml
+```
+
+`chart/example.yaml` is the smallest working set of values.
+
+| Value | Default | Meaning |
+|---|---|---|
+| `host` | required | the mirror's domain |
+| `gateway.name`, `gateway.namespace` | required | the Gateway to attach to |
+| `gateway.listeners.http`, `.https`, `.rsync` | `http`, `https`, `rsync` | its listener names |
+| `mirrors` | none | one line per mirror, `name: description` |
+| `web`, `rsyncd` | see `chart/values.yaml` | image, replicas and resources |
+| `rsyncd.maxConnections` | `50` | rsync connections allowed per replica |
+
+Each mirror is read from the volume claim `<name>-ro` in the release's namespace, which the mirror operator creates. The chart does not create the Gateway or its certificate. The gateway decrypts HTTPS, and its rsync listener needs TCPRoute support.
+
+## Images
 
 | Image | What it does |
 |---|---|
-| `ghcr.io/mirrors-apac/mirror-sync` | runs one sync of one mirror into `/data`, then exits. Used by the mirror operator in `turn-operator` |
+| `ghcr.io/mirrors-apac/mirror-sync` | runs one sync of one mirror into `/data`, then exits. Run by the mirror operator |
 | `ghcr.io/mirrors-apac/mirror-rsyncd` | serves the mirrors read-only over rsync on port 8873, from the configuration at `/etc/rsyncd/rsyncd.conf` |
 
 Both run without root on `linux/amd64` and `linux/arm64`.
 
-## mirror-sync
+### mirror-sync
 
 | Variable | Default | Meaning |
 |---|---|---|
@@ -32,8 +62,15 @@ docker build -t mirror-rsyncd:dev images/rsyncd
 docker build -t mirror-sync:dev images/sync
 images/rsyncd/test.sh mirror-rsyncd:dev
 images/sync/test.sh mirror-sync:dev mirror-rsyncd:dev
+chart/test.sh
 ```
 
 ## Releasing
 
-Each image has its own version. Pushing the tag `mirror-sync-v<version>` or `mirror-rsyncd-v<version>` tests both images and publishes that one to GHCR.
+Each image and the chart have their own version. Pushing one of these tags runs every test, then publishes that one to GHCR.
+
+| Tag | Publishes |
+|---|---|
+| `mirror-sync-v<version>` | `ghcr.io/mirrors-apac/mirror-sync` |
+| `mirror-rsyncd-v<version>` | `ghcr.io/mirrors-apac/mirror-rsyncd` |
+| `mirror-chart-v<version>` | `oci://ghcr.io/mirrors-apac/charts/mirror` |

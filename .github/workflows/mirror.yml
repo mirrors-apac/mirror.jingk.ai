@@ -1,12 +1,12 @@
-name: mirror images
+name: mirror
 
 on:
   push:
     branches: [main]
-    paths: ["images/**", ".github/workflows/mirror-images.yml"]
-    tags: ["mirror-rsyncd-v*", "mirror-sync-v*"]
+    paths: ["images/**", "chart/**", ".github/workflows/mirror.yml"]
+    tags: ["mirror-rsyncd-v*", "mirror-sync-v*", "mirror-chart-v*"]
   pull_request:
-    paths: ["images/**", ".github/workflows/mirror-images.yml"]
+    paths: ["images/**", "chart/**", ".github/workflows/mirror.yml"]
 
 permissions:
   contents: read
@@ -25,9 +25,11 @@ jobs:
         run: images/rsyncd/test.sh mirror-rsyncd:dev
       - name: Test sync
         run: images/sync/test.sh mirror-sync:dev mirror-rsyncd:dev
+      - name: Test chart
+        run: chart/test.sh
 
-  publish:
-    if: startsWith(github.ref, 'refs/tags/mirror-')
+  publish-image:
+    if: startsWith(github.ref, 'refs/tags/mirror-') && !startsWith(github.ref, 'refs/tags/mirror-chart-')
     needs: test
     runs-on: ubuntu-latest
     steps:
@@ -55,3 +57,18 @@ jobs:
           labels: |
             org.opencontainers.image.source=https://github.com/${{ github.repository }}
             org.opencontainers.image.revision=${{ github.sha }}
+
+  publish-chart:
+    if: startsWith(github.ref, 'refs/tags/mirror-chart-v')
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Package
+        run: helm package chart --version "${GITHUB_REF_NAME#mirror-chart-v}" --destination dist
+      - name: Publish
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "$TOKEN" | helm registry login ghcr.io --username "${{ github.actor }}" --password-stdin
+          helm push dist/mirror-*.tgz "oci://ghcr.io/${{ github.repository_owner }}/charts"

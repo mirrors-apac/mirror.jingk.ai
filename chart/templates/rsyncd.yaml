@@ -1,0 +1,96 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mirror-rsyncd
+  labels:
+    app.kubernetes.io/name: mirror-rsyncd
+spec:
+  replicas: {{ .Values.rsyncd.replicas }}
+  strategy:
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: mirror-rsyncd
+  template:
+    metadata:
+      annotations:
+        checksum/config: {{ print (include "mirror.rsyncd-conf" .) (include "mirror.motd" .) | sha256sum }}
+      labels:
+        app.kubernetes.io/name: mirror-rsyncd
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        runAsGroup: 65534
+        seccompProfile:
+          type: RuntimeDefault
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: DoNotSchedule
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: mirror-rsyncd
+          matchLabelKeys:
+            - pod-template-hash
+      containers:
+        - name: mirror-rsyncd
+          image: {{ .Values.rsyncd.image }}
+          ports:
+            - name: rsync
+              containerPort: 8873
+          readinessProbe:
+            tcpSocket:
+              port: rsync
+          livenessProbe:
+            tcpSocket:
+              port: rsync
+          resources:
+            {{- toYaml .Values.rsyncd.resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - name: config
+              mountPath: /etc/rsyncd
+              readOnly: true
+            - name: run
+              mountPath: /run/rsyncd
+            {{- include "mirror.mounts" . | nindent 12 }}
+      volumes:
+        - name: config
+          configMap:
+            name: mirror-rsyncd
+        - name: run
+          emptyDir: {}
+        {{- include "mirror.volumes" . | nindent 8 }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mirror-rsyncd
+spec:
+  selector:
+    app.kubernetes.io/name: mirror-rsyncd
+  ports:
+    - name: rsync
+      port: 873
+      targetPort: rsync
+      appProtocol: tcp
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: mirror-rsyncd
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: mirror-rsyncd
