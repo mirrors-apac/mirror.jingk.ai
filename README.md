@@ -49,7 +49,7 @@ helm install mirror oci://ghcr.io/mirrors-apac/charts/mirror -f values.yaml
 | `web`, `rsyncd` | see `chart/values.yaml` | image, replicas and resources |
 | `rsyncd.maxConnections` | `50` | rsync connections allowed per replica |
 
-Each mirror is read from the volume claim `<name>-ro` in the release's namespace, which the mirror operator creates. The chart does not create the Gateway or its certificate. The gateway decrypts HTTPS, and its rsync listener needs TCPRoute support.
+Each mirror is read from the volume claim `<name>-ro` in the release's namespace, which the mirror operator creates. The web server refuses AI crawlers, listed in `chart/files/Caddyfile`. The chart does not create the Gateway or its certificate. The gateway decrypts HTTPS, and its rsync listener needs TCPRoute support.
 
 ## Images
 
