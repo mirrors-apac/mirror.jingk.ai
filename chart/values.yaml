@@ -1,0 +1,32 @@
+host: ""
+
+gateway:
+  name: ""
+  namespace: ""
+  listeners:
+    http: http
+    https: https
+    rsync: rsync
+
+web:
+  image: docker.io/library/caddy:2.11.9-alpine
+  replicas: 2
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      memory: 1Gi
+
+rsyncd:
+  image: ghcr.io/mirrors-apac/mirror-rsyncd:0.1.2
+  replicas: 2
+  maxConnections: 50
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      memory: 2Gi
+
+mirrors: {}

@@ -1,7 +1,0 @@
-log/
-nginx/
-swag/
-caddy/caddy_config/
-caddy/caddy_data/
-caddy/site/
-rsyncd/log/

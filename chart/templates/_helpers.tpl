@@ -1,0 +1,41 @@
+{{- define "mirror.rsyncd-conf" -}}
+port = 8873
+use chroot = no
+lock file = /run/rsyncd/rsyncd.lock
+motd file = /etc/rsyncd/motd
+timeout = 300
+read only = yes
+refuse options = c delete
+exclude = .mirror-sync.lock .~tmp~
+max connections = {{ .Values.rsyncd.maxConnections }}
+{{- range $name, $comment := .Values.mirrors }}
+
+[{{ $name }}]
+path = /srv/mirror/{{ $name }}
+comment = {{ $comment }}
+{{- end }}
+{{ end }}
+
+{{- define "mirror.mounts" -}}
+{{- range $name, $_ := .Values.mirrors }}
+- name: {{ $name }}
+  mountPath: /srv/mirror/{{ $name }}
+  readOnly: true
+{{- end }}
+{{- end }}
+
+{{- define "mirror.volumes" -}}
+{{- range $name, $_ := .Values.mirrors }}
+- name: {{ $name }}
+  persistentVolumeClaim:
+    claimName: {{ $name }}-ro
+    readOnly: true
+{{- end }}
+{{- end }}
+
+{{- define "mirror.motd" -}}{{ "\n" }}{{ "  " }}{{ .Values.host }}, Singapore
+
+  https://{{ .Values.host }}/
+  rsync://{{ .Values.host }}/
+
+{{ end }}

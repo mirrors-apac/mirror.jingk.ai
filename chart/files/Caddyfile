@@ -1,0 +1,22 @@
+{
+	admin off
+	auto_https off
+	persist_config off
+	servers :8080 {
+		trusted_proxies static 10.42.0.0/16
+		trusted_proxies_strict
+	}
+}
+
+:8080 {
+	log
+	root * /srv/mirror
+	file_server {
+		browse /etc/caddy/browse.html
+		hide .mirror-sync.lock .~tmp~
+	}
+}
+
+:8081 {
+	respond /healthz 200
+}

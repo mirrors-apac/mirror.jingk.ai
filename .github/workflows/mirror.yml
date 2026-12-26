@@ -1,0 +1,74 @@
+name: mirror
+
+on:
+  push:
+    branches: [main]
+    paths: ["images/**", "chart/**", ".github/workflows/mirror.yml"]
+    tags: ["mirror-rsyncd-v*", "mirror-sync-v*", "mirror-chart-v*"]
+  pull_request:
+    paths: ["images/**", "chart/**", ".github/workflows/mirror.yml"]
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build rsyncd
+        run: docker build -t mirror-rsyncd:dev images/rsyncd
+      - name: Build sync
+        run: docker build -t mirror-sync:dev images/sync
+      - name: Test rsyncd
+        run: images/rsyncd/test.sh mirror-rsyncd:dev
+      - name: Test sync
+        run: images/sync/test.sh mirror-sync:dev mirror-rsyncd:dev
+      - name: Test chart
+        run: chart/test.sh
+
+  publish-image:
+    if: startsWith(github.ref, 'refs/tags/mirror-') && !startsWith(github.ref, 'refs/tags/mirror-chart-')
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Pick the image from the tag
+        id: tag
+        run: |
+          tag=${GITHUB_REF_NAME}
+          name=${tag%-v*}
+          echo "name=${name}" >> "$GITHUB_OUTPUT"
+          echo "version=${tag##*-v}" >> "$GITHUB_OUTPUT"
+          echo "context=images/${name#mirror-}" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: ${{ steps.tag.outputs.context }}
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ghcr.io/${{ github.repository_owner }}/${{ steps.tag.outputs.name }}:${{ steps.tag.outputs.version }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+
+  publish-chart:
+    if: startsWith(github.ref, 'refs/tags/mirror-chart-v')
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Package
+        run: helm package chart --version "${GITHUB_REF_NAME#mirror-chart-v}" --destination dist
+      - name: Publish
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "$TOKEN" | helm registry login ghcr.io --username "${{ github.actor }}" --password-stdin
+          helm push dist/mirror-*.tgz "oci://ghcr.io/${{ github.repository_owner }}/charts"

@@ -1,58 +1,76 @@
+# mirror
 
-# mirror.jingk.ai
+A public Linux mirror for Kubernetes: the images that sync it and the chart that serves it.
 
-A Linux mirror in the Singapore region. Serving APAC users.
+Something missing or out of date on the mirror? [Open an issue](https://github.com/mirrors-apac/mirror/issues).
 
-CN / RU is geoblocked due to the constant flood of traffic from the same ASN.
+| Folder | What it holds |
+|---|---|
+| `images/` | the container images that sync the mirrors and serve them over rsync |
+| `chart/` | the Helm chart that serves them: Caddy for HTTP, rsyncd, and their gateway routes |
 
-If you would like your distribution to be mirrored, please open an issue with an rsync upstream.
+On our cluster, a mirror operator runs `mirror-sync` on a schedule for each mirror and creates the volumes the chart reads.
 
-Inspired by my friends running mirrors:
-- [Andrew](https://mirror.0x.sg) 
-- [Kenny](https://mirror.aktkn.sg) 
-- [Likang](https://mirror.kst.asia/)
+## Chart
 
-### Why run a mirror?
+```
+helm install mirror oci://ghcr.io/mirrors-apac/charts/mirror -f values.yaml
+```
 
-Too many of the smaller distributions that I utilise have only one mirror in the region. 
+`chart/example.yaml` is the smallest working set of values.
 
-As several of my colleagues use Arch and alpine quite frequently, I decided it was probably simpler to set up my own mirror to resolve any synchronisation issues.
+| Value | Default | Meaning |
+|---|---|---|
+| `host` | required | the mirror's domain |
+| `gateway.name`, `gateway.namespace` | required | the Gateway to attach to |
+| `gateway.listeners.http`, `.https`, `.rsync` | `http`, `https`, `rsync` | its listener names |
+| `mirrors` | none | one line per mirror, `name: description` |
+| `web`, `rsyncd` | see `chart/values.yaml` | image, replicas and resources |
+| `rsyncd.maxConnections` | `50` | rsync connections allowed per replica |
 
-You can check my mirror status from [Archlinux](https://archlinux.org/mirrors/jingk.ai/) here.
+Each mirror is read from the volume claim `<name>-ro` in the release's namespace, which the mirror operator creates. The chart does not create the Gateway or its certificate. The gateway decrypts HTTPS, and its rsync listener needs TCPRoute support.
 
-| [Http](http://mirror.jingk.ai)  | [Https](https://mirror.jingk.ai) | [Rsync](rsync://mirror.jingk.ai) |
-| ------------- | ------------- | ------------- | 
-| :white_check_mark:	 | :white_check_mark:	 | :white_check_mark: | 
+## Images
 
-The following packages are mirrored:
+| Image | What it does |
+|---|---|
+| `ghcr.io/mirrors-apac/mirror-sync` | runs one sync of one mirror into `/data`, then exits. Run by the mirror operator |
+| `ghcr.io/mirrors-apac/mirror-rsyncd` | serves the mirrors read-only over rsync on port 8873, from the configuration at `/etc/rsyncd/rsyncd.conf` |
 
-| OS  | Upstream |  Target  |   Initial Sync  | Mirror Schedule | 
-| ------------- | ------------- |  ------------- |  ------------- |   ------------- | 
-| [Arch Linux](https://archlinux.org) | [Rackspace London](https://lon.mirror.rackspace.com/archlinux/) |  Full Mirror | ✅ | Hourly |
-| [Alma Linux](https://almalinux.org) | [AlmaLinux, Tier 0](https://rsync.repo.almalinux.org/almalinux/) | Full Mirror | ✅ | */3 |
-| [Alpine Linux](https://alpinelinux.org) | [Tier 0 AlpineLinux](rsync://rsync.alpinelinux.org/alpine/) | Full Mirror | ✅  |  */5 |
-| [EndeavourOS](https://endeavouros.com) | [Alpix](https://mirror.alpix.eu/endeavouros/) | Full Mirror | ✅ |  */3 |
-| [LinuxMint](https://linuxmint.com) | [Tier 0 LinuxMint]([https://mirror.alpix.eu/endeavouros/](http://rsync-packages.linuxmint.com/)) | Full Mirror | ✅ |  */3 |
-| [LinuxMint ISO](https://linuxmint.com) | Tier 0 LinuxMint ) | ISO Mirror | ✅ |  */3 |
-| [MXLinux](https://mxlinux.org/) | [Rochester Institute of Technology](https://mirrors.rit.edu/mxlinux/) | Full Mirror | ✅ |  */3 |
-| [ZorinOS](https://zorin.com/os/) | ZorinOS Tier 1 Upstream | ISOs | ✅ | */5 |
+Both run without root on `linux/amd64` and `linux/arm64`.
 
-The homelab equipment powering this mirror
+### mirror-sync
 
-| Part  | Details | 
-| ------------- | ------------- | 
-| Server | Virtualized Proxmox. Running on either Epyc/5900x depending on load. | 
-| Storage | CIFS to a ZFS pool made up of WD HC530s and Seagate Ironwolf Pros. Approximately 10tb free at the time of writing. | 
-| Switch | Mikrotik CRS309-1G-8S -> Brocade ICX6450-24P | 
-| Router | Mikrotik CCR2116-12G-4S+ | 
-| Network | 1GbE MyRepublic, failover 1GbE M1 | 
+| Variable | Default | Meaning |
+|---|---|---|
+| `MIRROR` | required | name used in the log and the result |
+| `UPSTREAMS` | required | rsync URLs separated by spaces, tried in order |
+| `METHOD` | `rsync` | `rsync`, `two-stage` (Ubuntu) or `ftpsync` (Debian) |
+| `TARGET` | `/data` | folder to sync into |
+| `CHECK_FILE` | none | file compared first; the sync is skipped when it has not changed |
+| `UPDATES` | `delayed` | `direct` keeps finished files when a large sync is interrupted |
+| `RSYNC_OPTIONS` | none | extra rsync options |
+| `BWLIMIT` | none | rsync bandwidth limit |
+| `DROP_ATTEMPTS`, `DROP_WAIT` | `10`, `60` | tries, and seconds between them, when an upstream drops the connection; only with `UPDATES=direct` |
 
-In this setup, Caddy is ran as a webserver to handle ssl certs, and L4 forwarding is done with 2 haproxy setups.
+The result is one JSON object in the log and in the termination message. The image exits 0 when the mirror is synced or unchanged, 75 when another sync holds the lock, and 1 on failure.
 
-### Contact
+## Testing
 
-We prefer github issues. If you do not receive a response, please reach out via email.
+```
+docker build -t mirror-rsyncd:dev images/rsyncd
+docker build -t mirror-sync:dev images/sync
+images/rsyncd/test.sh mirror-rsyncd:dev
+images/sync/test.sh mirror-sync:dev mirror-rsyncd:dev
+chart/test.sh
+```
 
-* [Jingkai Tan](mailto:contact@jingk.ai?subject=[Mirror]mirror.jingk.ai%20issues)
-* [Likang Tan](mailto:tanlikang11@gmail.com?subject=[Mirror]mirror.jingk.ai%20issues)
+## Releasing
 
+Each image and the chart have their own version. Pushing one of these tags runs every test, then publishes that one to GHCR.
+
+| Tag | Publishes |
+|---|---|
+| `mirror-sync-v<version>` | `ghcr.io/mirrors-apac/mirror-sync` |
+| `mirror-rsyncd-v<version>` | `ghcr.io/mirrors-apac/mirror-rsyncd` |
+| `mirror-chart-v<version>` | `oci://ghcr.io/mirrors-apac/charts/mirror` |
