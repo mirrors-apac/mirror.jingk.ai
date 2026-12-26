@@ -37,12 +37,33 @@
 		respond 403
 	}
 
+	@folders path */
+	handle @folders {
+		reverse_proxy 127.0.0.1:8082 {
+			unhealthy_request_count 8
+			lb_try_duration 30s
+			lb_try_interval 50ms
+		}
+	}
+
 	handle {
 		root * /srv/mirror
 		file_server {
 			browse /etc/caddy/browse.html
 			hide .mirror-sync.lock .~tmp~
 		}
+	}
+}
+
+http://127.0.0.1:8082 {
+	bind 127.0.0.1
+	root * /srv/mirror
+	encode gzip
+	file_server {
+		browse /etc/caddy/browse.html {
+			file_limit 100000
+		}
+		hide .mirror-sync.lock .~tmp~
 	}
 }
 
