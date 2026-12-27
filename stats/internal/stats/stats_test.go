@@ -154,17 +154,14 @@ func TestRankingFoldsBeyondTop(t *testing.T) {
 	}
 }
 
-func TestRankingHidesSmallClientCounts(t *testing.T) {
-	r := NewRanking([]Entry{
-		{Label: "SG", Bytes: 10, Clients: 500},
-		{Label: "US", Bytes: 90, Clients: 3},
-	}, Fold{Top: 10, MinClients: 20})
-	got := labels(r.Entries())
-	if want := []string{"SG", OtherLabel}; !slices.Equal(got, want) {
-		t.Fatalf("labels = %v, want %v", got, want)
+func TestEveryCountryIsNamedByDefault(t *testing.T) {
+	var a Aggregate
+	for i := range 40 {
+		a.Traffic = append(a.Traffic, TrafficRow{Repo: "debian", Country: string(rune('A'+i/26)) + string(rune('A'+i%26)), Protocol: HTTP, Bytes: 1})
 	}
-	if r.Entries()[1].Bytes != 90 {
-		t.Errorf("a big but identifiable country must still be folded: %+v", r.Entries()[1])
+	entries := NewSnapshot(Last30d, a, nil, Day{}, time.Now(), DefaultPolicy()).Countries.Entries()
+	if len(entries) != 40 || slices.ContainsFunc(entries, Entry.Other) {
+		t.Errorf("countries = %v", labels(entries))
 	}
 }
 
@@ -279,7 +276,7 @@ func TestNewSnapshot(t *testing.T) {
 	}
 	fresh := []Freshness{UnknownFreshness("zorin"), NewFreshness("b", time.Hour, false), NewFreshness("a", time.Minute, false)}
 	at := time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC)
-	p := Policy{Countries: Fold{Top: 5, MinClients: 20}, Repos: Fold{Top: 5}, Distros: 5, ReleasesPerDistro: 2}
+	p := Policy{Countries: Fold{Top: 2}, Repos: Fold{Top: 5}, Distros: 5, ReleasesPerDistro: 2}
 
 	s := NewSnapshot(Last30d, a, fresh, d1, at, p)
 

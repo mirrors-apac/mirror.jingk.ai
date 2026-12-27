@@ -15,7 +15,6 @@ type Policy struct {
 
 func DefaultPolicy() Policy {
 	return Policy{
-		Countries:         Fold{Top: 10, MinClients: 20},
 		Repos:             Fold{Top: 10},
 		Distros:           6,
 		ReleasesPerDistro: 3,

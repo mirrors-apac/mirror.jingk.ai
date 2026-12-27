@@ -220,6 +220,9 @@ func countryName(code string) string {
 	if code == stats.OtherLabel {
 		return code
 	}
+	if code == "UNKNOWN" {
+		return "Unknown"
+	}
 	if name, ok := shortNames[code]; ok {
 		return name
 	}

@@ -139,7 +139,7 @@ func TestFormatCount(t *testing.T) {
 }
 
 func TestCountryName(t *testing.T) {
-	for code, want := range map[string]string{"SG": "Singapore", "MY": "Malaysia", "UNKNOWN": "UNKNOWN", "Other": "Other"} {
+	for code, want := range map[string]string{"SG": "Singapore", "MY": "Malaysia", "UNKNOWN": "Unknown", "Other": "Other"} {
 		if got := countryName(code); got != want {
 			t.Errorf("countryName(%q) = %q, want %q", code, got, want)
 		}
@@ -214,8 +214,8 @@ func TestRenderPage(t *testing.T) {
 	if strings.Contains(html, "<script>alert(1)") {
 		t.Error("repo name was not escaped")
 	}
-	if strings.Contains(html, `data-code="US"`) {
-		t.Error("a country below the client threshold leaked onto the map")
+	if !strings.Contains(html, `data-code="US"`) || !strings.Contains(html, "United States") {
+		t.Error("a country with few machines is missing")
 	}
 }
 
@@ -266,9 +266,9 @@ func TestGlobeDataSkipsFoldedCountries(t *testing.T) {
 	world := geo.NewWorld(atlas, 960)
 	ranking := stats.NewRanking([]stats.Entry{
 		{Label: "SG", Bytes: 400, Clients: 100},
+		{Label: "ZZ", Bytes: 200, Clients: 100},
 		{Label: "US", Bytes: 100, Clients: 1},
-		{Label: "ZZ", Bytes: 50, Clients: 100},
-	}, stats.Fold{Top: 10, MinClients: 20})
+	}, stats.Fold{Top: 2})
 	js := string(newGlobe(world, ranking, geo.Point{103.82, 1.35}))
 	if !strings.Contains(js, `"code":"SG"`) || strings.Contains(js, `"US"`) || strings.Contains(js, `"ZZ"`) {
 		t.Errorf("globe data = %s", js)

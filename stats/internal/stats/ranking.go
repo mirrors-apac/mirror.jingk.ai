@@ -19,8 +19,7 @@ func (e Entry) Other() bool {
 }
 
 type Fold struct {
-	Top        int
-	MinClients uint64
+	Top int
 }
 
 type Ranking struct {
@@ -43,7 +42,7 @@ func NewRanking(in []Entry, fold Fold) Ranking {
 	var total Bytes
 	for _, e := range merged {
 		total += e.Bytes
-		if e.Other() || e.Clients < fold.MinClients {
+		if e.Other() {
 			other.Bytes += e.Bytes
 			other.Clients += e.Clients
 			continue
