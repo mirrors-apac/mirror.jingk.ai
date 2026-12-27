@@ -5,8 +5,8 @@ import (
 	"math"
 	"time"
 
-	"github.com/mirrors-apac/mirror-stats/internal/ledger"
-	"github.com/mirrors-apac/mirror-stats/internal/stats"
+	"github.com/mirrors-apac/mirror.jingk.ai/stats/internal/ledger"
+	"github.com/mirrors-apac/mirror.jingk.ai/stats/internal/stats"
 )
 
 const tb = 1e12
@@ -81,14 +81,13 @@ func scaled(day stats.Day, total float64, fraction float64) stats.Aggregate {
 }
 
 func Freshness() []stats.Freshness {
-	limit := 6 * time.Hour
 	return []stats.Freshness{
-		stats.NewFreshness("archlinux", 4*time.Minute, limit),
-		stats.NewFreshness("almalinux", 11*time.Minute, limit),
-		stats.NewFreshness("ubuntu", 23*time.Minute, limit),
-		stats.NewFreshness("fedora", 38*time.Minute, limit),
-		stats.NewFreshness("debian", 65*time.Minute, limit),
-		stats.NewFreshness("alpine", 9*time.Hour+40*time.Minute, limit),
+		stats.NewFreshness("archlinux", 4*time.Minute, false),
+		stats.NewFreshness("almalinux", 11*time.Minute, false),
+		stats.NewFreshness("ubuntu", 23*time.Minute, false),
+		stats.NewFreshness("fedora", 38*time.Minute, false),
+		stats.NewFreshness("debian", 65*time.Minute, false),
+		stats.NewFreshness("alpine", 9*time.Hour+40*time.Minute, true),
 		stats.UnknownFreshness("zorinos"),
 	}
 }

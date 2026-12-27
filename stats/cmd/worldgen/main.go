@@ -9,7 +9,7 @@ import (
 	_ "image/png"
 	"os"
 
-	"github.com/mirrors-apac/mirror-stats/internal/geo"
+	"github.com/mirrors-apac/mirror.jingk.ai/stats/internal/geo"
 )
 
 func main() {

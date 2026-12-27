@@ -36,6 +36,19 @@ done
 web=$(awk '$1 == "image:" && $2 ~ /caddy/ {print $2}' "$rendered")
 docker run --rm -v "$chart/files:/etc/caddy:ro" "$web" caddy validate --config /etc/caddy/Caddyfile > /dev/null 2>&1 || fail "Caddyfile is not valid"
 
+grep -q "mirror-stats" "$rendered" && fail "stats rendered while disabled"
+with_stats=(--set stats.enabled=true --set stats.start=2026-12-27 --set stats.victoriaMetrics=http://vm:8428 --set stats.database.secret=stats-db)
+helm template mirror "$chart" -f "$chart/example.yaml" "${with_stats[@]}" > "$rendered"
+expect 1 "value: /stats"
+expect 1 'href="/stats/"'
+expect 1 "name: stats-db"
+for missing in stats.start stats.victoriaMetrics stats.database.secret; do
+  if helm template mirror "$chart" -f "$chart/example.yaml" "${with_stats[@]}" --set "$missing=" > /dev/null 2>&1; then
+    fail "rendered stats without $missing"
+  fi
+done
+docker run --rm -v "$chart/files:/etc/caddy:ro" "$web" caddy validate --config /etc/caddy/stats.Caddyfile --adapter caddyfile > /dev/null 2>&1 || fail "stats.Caddyfile is not valid"
+
 page=$(docker run --rm -v "$chart/files:/etc/caddy:ro" "$web" sh -c '
   mkdir -p /srv/mirror/alpine
   caddy start --config /etc/caddy/Caddyfile > /dev/null 2>&1

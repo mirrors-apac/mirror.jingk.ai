@@ -1,3 +1,11 @@
+{{- define "mirror.browse" -}}
+{{- $page := .Files.Get "files/browse.html" -}}
+{{- if .Values.stats.enabled -}}
+{{- $page = $page | replace "</footer>" "<p><a href=\"/stats/\">Mirror statistics</a></p>\n</footer>" -}}
+{{- end -}}
+{{- $page -}}
+{{- end }}
+
 {{- define "mirror.rsyncd-conf" -}}
 port = 8873
 use chroot = no

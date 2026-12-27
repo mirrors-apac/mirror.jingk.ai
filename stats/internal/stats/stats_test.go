@@ -209,26 +209,22 @@ func TestRankingEntriesIsACopy(t *testing.T) {
 }
 
 func TestFreshness(t *testing.T) {
-	limit := 6 * time.Hour
 	cases := []struct {
 		f      Freshness
 		status FreshnessStatus
 		lag    string
 	}{
-		{NewFreshness("arch", 4*time.Minute+20*time.Second, limit), InSync, "4 min"},
-		{NewFreshness("debian", 65*time.Minute, limit), InSync, "1 h 05 min"},
-		{NewFreshness("alpine", 9*time.Hour+40*time.Minute, limit), Behind, "9 h 40 min"},
-		{NewFreshness("mint", 50*time.Hour, limit), Behind, "2 d 2 h"},
-		{NewFreshness("clock-skew", -time.Minute, limit), InSync, "0 min"},
+		{NewFreshness("arch", 4*time.Minute+20*time.Second, false), InSync, "4 min"},
+		{NewFreshness("debian", 65*time.Minute, false), InSync, "1 h 05 min"},
+		{NewFreshness("alpine", 9*time.Hour+40*time.Minute, true), Behind, "9 h 40 min"},
+		{NewFreshness("mint", 50*time.Hour, true), Behind, "2 d 2 h"},
+		{NewFreshness("clock-skew", -time.Minute, false), InSync, "0 min"},
 		{UnknownFreshness("zorin"), Unknown, "–"},
 	}
 	for _, c := range cases {
 		if c.f.Status() != c.status || c.f.Lag() != c.lag {
 			t.Errorf("%s: status %s lag %q, want %s %q", c.f.Repo(), c.f.Status(), c.f.Lag(), c.status, c.lag)
 		}
-	}
-	if NewFreshness("edge", limit, limit).Status() != InSync {
-		t.Error("lag equal to the limit is still in sync")
 	}
 }
 
@@ -281,7 +277,7 @@ func TestNewSnapshot(t *testing.T) {
 		Daily:    []DailyBytes{{Day: d1, HTTP: 300}, {Day: d2, HTTP: 450, Rsync: 300}},
 		Machines: []DailyMachines{{Day: d1, Machines: 10}, {Day: d2, Machines: 13}},
 	}
-	fresh := []Freshness{UnknownFreshness("zorin"), NewFreshness("b", time.Hour, time.Hour*6), NewFreshness("a", time.Minute, time.Hour)}
+	fresh := []Freshness{UnknownFreshness("zorin"), NewFreshness("b", time.Hour, false), NewFreshness("a", time.Minute, false)}
 	at := time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC)
 	p := Policy{Countries: Fold{Top: 5, MinClients: 20}, Repos: Fold{Top: 5}, Distros: 5, ReleasesPerDistro: 2}
 

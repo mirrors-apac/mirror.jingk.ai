@@ -30,9 +30,9 @@ type Freshness struct {
 	status FreshnessStatus
 }
 
-func NewFreshness(repo string, lag time.Duration, limit time.Duration) Freshness {
+func NewFreshness(repo string, lag time.Duration, late bool) Freshness {
 	status := InSync
-	if lag > limit {
+	if late {
 		status = Behind
 	}
 	return Freshness{repo: repo, lag: max(lag, 0), status: status}

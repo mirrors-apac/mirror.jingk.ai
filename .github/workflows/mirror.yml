@@ -3,10 +3,10 @@ name: mirror
 on:
   push:
     branches: [master, kubernetes]
-    paths: ["images/**", "chart/**", ".github/workflows/mirror.yml"]
-    tags: ["mirror-rsyncd-v*", "mirror-sync-v*", "mirror-chart-v*"]
+    paths: ["images/**", "chart/**", "stats/**", ".github/workflows/mirror.yml"]
+    tags: ["mirror-rsyncd-v*", "mirror-sync-v*", "mirror-stats-v*", "mirror-chart-v*"]
   pull_request:
-    paths: ["images/**", "chart/**", ".github/workflows/mirror.yml"]
+    paths: ["images/**", "chart/**", "stats/**", ".github/workflows/mirror.yml"]
 
 permissions:
   contents: read
@@ -27,6 +27,15 @@ jobs:
         run: images/sync/test.sh mirror-sync:dev mirror-rsyncd:dev
       - name: Test chart
         run: chart/test.sh
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: stats/go.mod
+          cache-dependency-path: stats/go.sum
+      - name: Test stats
+        working-directory: stats
+        run: go vet ./... && go test ./...
+      - name: Build stats
+        run: docker build -t mirror-stats:dev stats
 
   publish-image:
     if: startsWith(github.ref, 'refs/tags/mirror-') && !startsWith(github.ref, 'refs/tags/mirror-chart-')
@@ -41,7 +50,11 @@ jobs:
           name=${tag%-v*}
           echo "name=${name}" >> "$GITHUB_OUTPUT"
           echo "version=${tag##*-v}" >> "$GITHUB_OUTPUT"
-          echo "context=images/${name#mirror-}" >> "$GITHUB_OUTPUT"
+          case "$name" in
+            mirror-stats) context=stats ;;
+            *) context=images/${name#mirror-} ;;
+          esac
+          echo "context=${context}" >> "$GITHUB_OUTPUT"
       - uses: docker/setup-buildx-action@v3
       - uses: docker/login-action@v3
         with:

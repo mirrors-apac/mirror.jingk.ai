@@ -11,30 +11,30 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/mirrors-apac/mirror-stats/internal/collect"
-	"github.com/mirrors-apac/mirror-stats/internal/geo"
-	"github.com/mirrors-apac/mirror-stats/internal/job"
-	"github.com/mirrors-apac/mirror-stats/internal/ledger"
-	"github.com/mirrors-apac/mirror-stats/internal/publish"
-	"github.com/mirrors-apac/mirror-stats/internal/render"
-	"github.com/mirrors-apac/mirror-stats/internal/sample"
-	"github.com/mirrors-apac/mirror-stats/internal/stats"
-	"github.com/mirrors-apac/mirror-stats/internal/vm"
+	"github.com/mirrors-apac/mirror.jingk.ai/stats/internal/collect"
+	"github.com/mirrors-apac/mirror.jingk.ai/stats/internal/geo"
+	"github.com/mirrors-apac/mirror.jingk.ai/stats/internal/job"
+	"github.com/mirrors-apac/mirror.jingk.ai/stats/internal/ledger"
+	"github.com/mirrors-apac/mirror.jingk.ai/stats/internal/publish"
+	"github.com/mirrors-apac/mirror.jingk.ai/stats/internal/render"
+	"github.com/mirrors-apac/mirror.jingk.ai/stats/internal/sample"
+	"github.com/mirrors-apac/mirror.jingk.ai/stats/internal/stats"
+	"github.com/mirrors-apac/mirror.jingk.ai/stats/internal/vm"
 )
 
 type options struct {
-	title          string
-	out            string
-	world          string
-	timezone       string
-	start          string
-	retention      int
-	vmURL          string
-	databaseURL    string
-	freshnessLimit time.Duration
-	timeout        time.Duration
-	originLat      float64
-	originLon      float64
+	title       string
+	out         string
+	world       string
+	timezone    string
+	start       string
+	retention   int
+	vmURL       string
+	databaseURL string
+	every       time.Duration
+	timeout     time.Duration
+	originLat   float64
+	originLon   float64
 }
 
 func main() {
@@ -54,7 +54,7 @@ func main() {
 	fs.IntVar(&o.retention, "retention-days", 90, "how far back missing days are filled from VictoriaMetrics")
 	fs.StringVar(&o.vmURL, "vm-url", env("MIRROR_STATS_VM_URL", ""), "VictoriaMetrics base URL")
 	fs.StringVar(&o.databaseURL, "database-url", env("DATABASE_URL", ""), "ledger Postgres DSN")
-	fs.DurationVar(&o.freshnessLimit, "freshness-limit", 6*time.Hour, "lag after which a repo counts as behind")
+	fs.DurationVar(&o.every, "every", 0, "keep running and rebuild the page this often; 0 builds it once")
 	fs.DurationVar(&o.timeout, "timeout", 2*time.Minute, "deadline for one run")
 	fs.Float64Var(&o.originLat, "origin-lat", 1.35, "latitude the mirror serves from, where globe arcs start")
 	fs.Float64Var(&o.originLon, "origin-lon", 103.82, "longitude the mirror serves from")
@@ -62,22 +62,34 @@ func main() {
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	ctx, cancel := context.WithTimeout(ctx, o.timeout)
-	defer cancel()
 
-	var err error
-	switch cmd {
-	case "run":
-		err = run(ctx, o)
-	case "mockup":
-		err = mockup(ctx, o)
-	default:
-		err = fmt.Errorf("unknown command %q", cmd)
+	build, known := map[string]func(context.Context, options) error{"run": run, "mockup": mockup}[cmd]
+	if !known {
+		slog.Error("unknown command", "command", cmd)
+		os.Exit(2)
+	}
+	err := once(ctx, o, build)
+	for o.every > 0 {
+		if err != nil {
+			slog.Error("page not rebuilt", "err", err)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(o.every):
+		}
+		err = once(ctx, o, build)
 	}
 	if err != nil {
 		slog.Error("mirror-stats failed", "command", cmd, "err", err)
 		os.Exit(1)
 	}
+}
+
+func once(ctx context.Context, o options, build func(context.Context, options) error) error {
+	ctx, cancel := context.WithTimeout(ctx, o.timeout)
+	defer cancel()
+	return build(ctx, o)
 }
 
 func env(key, fallback string) string {
@@ -111,7 +123,7 @@ func run(ctx context.Context, o options) error {
 	if err != nil {
 		return err
 	}
-	metrics := collect.NewCollector(client, collect.DefaultQueries(), loc, o.freshnessLimit)
+	metrics := collect.NewCollector(client, collect.DefaultQueries(), loc)
 	cfg := job.Config{Start: start, RetentionDays: o.retention, Location: loc, Policy: stats.DefaultPolicy()}
 	return job.New(cfg, store, metrics, renderer, publisher).Run(ctx, time.Now())
 }

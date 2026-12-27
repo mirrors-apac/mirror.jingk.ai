@@ -5,10 +5,11 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"log/slog"
 	"time"
 
-	"github.com/mirrors-apac/mirror-stats/internal/ledger"
-	"github.com/mirrors-apac/mirror-stats/internal/stats"
+	"github.com/mirrors-apac/mirror.jingk.ai/stats/internal/ledger"
+	"github.com/mirrors-apac/mirror.jingk.ai/stats/internal/stats"
 )
 
 type Ledger interface {
@@ -30,6 +31,8 @@ type Renderer interface {
 type Publisher interface {
 	Publish(files map[string][]byte) error
 }
+
+const settleTime = 15 * time.Minute
 
 type Config struct {
 	Start         stats.Day
@@ -57,7 +60,7 @@ func PageName(r stats.Range) string {
 func (j *Job) Run(ctx context.Context, now time.Time) error {
 	today := stats.DayOf(now, j.cfg.Location)
 
-	if err := j.closeDays(ctx, today); err != nil {
+	if err := j.closeDays(ctx, today, now); err != nil {
 		return err
 	}
 
@@ -91,16 +94,23 @@ func (j *Job) Run(ctx context.Context, now time.Time) error {
 	return nil
 }
 
-func (j *Job) closeDays(ctx context.Context, today stats.Day) error {
+func (j *Job) closeDays(ctx context.Context, today stats.Day, now time.Time) error {
 	from := stats.Later(j.cfg.Start, today.AddDays(-j.cfg.RetentionDays))
 	closed, err := j.ledger.ClosedDays(ctx, from, today)
 	if err != nil {
 		return fmt.Errorf("read closed days: %w", err)
 	}
 	for _, day := range stats.MissingDays(closed, from, today) {
+		if now.Before(day.End(j.cfg.Location).Add(settleTime)) {
+			continue
+		}
 		agg, err := j.metrics.Window(ctx, day, day.Start(j.cfg.Location), day.End(j.cfg.Location))
 		if err != nil {
 			return fmt.Errorf("collect %s: %w", day, err)
+		}
+		if len(agg.Traffic) == 0 {
+			slog.Warn("no traffic recorded, leaving the day open", "day", day.String())
+			continue
 		}
 		if err := j.ledger.WriteDay(ctx, day, agg, ledger.FromMetrics); err != nil {
 			return fmt.Errorf("close %s: %w", day, err)

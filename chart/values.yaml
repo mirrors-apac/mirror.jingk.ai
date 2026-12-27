@@ -30,3 +30,21 @@ rsyncd:
       memory: 2Gi
 
 mirrors: {}
+
+stats:
+  enabled: false
+  image: ghcr.io/mirrors-apac/mirror-stats:0.1.0
+  every: 10m
+  start: ""
+  timezone: Asia/Singapore
+  retentionDays: 13
+  victoriaMetrics: ""
+  database:
+    secret: ""
+    key: uri
+  resources:
+    requests:
+      cpu: 20m
+      memory: 32Mi
+    limits:
+      memory: 256Mi

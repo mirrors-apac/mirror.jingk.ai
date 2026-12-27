@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/mirrors-apac/mirror-stats/internal/geo"
-	"github.com/mirrors-apac/mirror-stats/internal/stats"
+	"github.com/mirrors-apac/mirror.jingk.ai/stats/internal/geo"
+	"github.com/mirrors-apac/mirror.jingk.ai/stats/internal/stats"
 )
 
 func mustDay(t *testing.T, s string) stats.Day {
@@ -160,7 +160,7 @@ func snapshot(t *testing.T) stats.Snapshot {
 		Daily:           []stats.DailyBytes{{Day: d1, HTTP: 1e12}, {Day: d2, HTTP: 15e11, Rsync: 1e12}},
 		Machines:        []stats.DailyMachines{{Day: d1, Machines: 31000}, {Day: d2, Machines: 31480}},
 	}
-	fresh := []stats.Freshness{stats.NewFreshness("alpine", 10*time.Hour, 6*time.Hour), stats.NewFreshness("arch", time.Minute, time.Hour)}
+	fresh := []stats.Freshness{stats.NewFreshness("alpine", 10*time.Hour, true), stats.NewFreshness("arch", time.Minute, false)}
 	return stats.NewSnapshot(stats.Last30d, a, fresh, d1, time.Date(2026, 12, 14, 2, 0, 0, 0, time.UTC), stats.DefaultPolicy())
 }
 

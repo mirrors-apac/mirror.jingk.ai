@@ -8,7 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/mirrors-apac/mirror-stats/internal/stats"
+	"github.com/mirrors-apac/mirror.jingk.ai/stats/internal/stats"
 )
 
 func testStore(t *testing.T) *Store {

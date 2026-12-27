@@ -1,4 +1,4 @@
-module github.com/mirrors-apac/mirror-stats
+module github.com/mirrors-apac/mirror.jingk.ai/stats
 
 go 1.26.5
 

@@ -147,12 +147,12 @@ footer{color:var(--muted);font-size:12px;margin-top:20px}
 {{range .Distros}}<div class="distro"><p>{{.Distro}}</p><div class="stack">{{range .Segments}}<div class="r{{.Slot}}" style="width:{{.Width}}%" data-tip="{{.Release}} · {{.Percent}}"></div>{{end}}</div><div class="keys">{{range .Segments}}<span><i class="sw r{{.Slot}}"></i>{{.Release}} {{.Percent}}</span>{{end}}</div></div>{{else}}<p class="sub">No release data yet</p>{{end}}
 </div>
 <div class="card">
-<h2>Freshness vs upstream</h2>
+<h2>Last sync</h2>
 <table class="fresh">{{range .Freshness}}<tr><td>{{.Repo}}</td><td class="num">{{.Lag}}</td><td class="pct" style="width:96px"><span class="pill{{if .Behind}} warn{{end}}{{if not .Known}} unknown{{end}}">{{.Status}}</span></td></tr>{{else}}<tr><td class="sub">No freshness data yet</td></tr>{{end}}</table>
 </div>
 </section>
 
-<footer>Totals since {{.Since}}. Countries with too few machines are grouped under Other. No IP addresses are published.</footer>
+<footer>Totals since {{.Since}}. Countries with too few machines are grouped under Other. No IP addresses are published. <a href="https://db-ip.com">IP geolocation by DB-IP</a>.</footer>
 </main>
 <div id="tip" role="tooltip"></div>
 {{if .Globe}}<script type="application/json" id="globe-data">{{.Globe}}</script>

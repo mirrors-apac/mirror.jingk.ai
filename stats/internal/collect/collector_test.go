@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/mirrors-apac/mirror-stats/internal/stats"
-	"github.com/mirrors-apac/mirror-stats/internal/vm"
+	"github.com/mirrors-apac/mirror.jingk.ai/stats/internal/stats"
+	"github.com/mirrors-apac/mirror.jingk.ai/stats/internal/vm"
 )
 
 type call struct {
@@ -51,14 +51,15 @@ func testQueries() Queries {
 		Machines:        "machines[$window]",
 		CountryMachines: "countries[$window]",
 		Releases:        "releases[$window]",
-		UpstreamLag:     "lag",
+		SinceSync:       "since",
+		Late:            "late",
 	}
 }
 
 func TestDayQueriesWholeLocalDay(t *testing.T) {
 	sg, _ := time.LoadLocation("Asia/Singapore")
 	f := &fakeQuerier{}
-	c := NewCollector(f, testQueries(), sg, time.Hour)
+	c := NewCollector(f, testQueries(), sg)
 	d, _ := stats.ParseDay("2026-12-14")
 
 	if _, err := c.Day(context.Background(), d); err != nil {
@@ -95,7 +96,7 @@ func TestWindowBuildsAggregate(t *testing.T) {
 		"countries": {sample(30, "country", "sg"), sample(11, "country", "MY")},
 		"releases":  {sample(12, "distro", "Fedora", "release", "43")},
 	}}
-	c := NewCollector(f, testQueries(), time.UTC, time.Hour)
+	c := NewCollector(f, testQueries(), time.UTC)
 	d, _ := stats.ParseDay("2026-12-14")
 	from := d.Start(time.UTC)
 
@@ -146,7 +147,7 @@ func TestWindowNamesTheDaysItCovers(t *testing.T) {
 		"last 24 hours": {day.Start(sg).Add(-9 * time.Hour), day.Start(sg).Add(15 * time.Hour), `{day=~"2026-12-13|2026-12-14"}`},
 	} {
 		f := &fakeQuerier{}
-		if _, err := NewCollector(f, queries, sg, time.Hour).Window(context.Background(), day, tc.from, tc.to); err != nil {
+		if _, err := NewCollector(f, queries, sg).Window(context.Background(), day, tc.from, tc.to); err != nil {
 			t.Fatal(err)
 		}
 		if !slices.ContainsFunc(f.calls, func(c call) bool { return strings.Contains(c.query, tc.want) }) {
@@ -156,7 +157,7 @@ func TestWindowNamesTheDaysItCovers(t *testing.T) {
 }
 
 func TestWindowRejectsEmptyWindow(t *testing.T) {
-	c := NewCollector(&fakeQuerier{}, testQueries(), time.UTC, time.Hour)
+	c := NewCollector(&fakeQuerier{}, testQueries(), time.UTC)
 	now := time.Now()
 	if _, err := c.Window(context.Background(), stats.DayOf(now, time.UTC), now, now); err == nil {
 		t.Error("empty window accepted")
@@ -164,7 +165,7 @@ func TestWindowRejectsEmptyWindow(t *testing.T) {
 }
 
 func TestWindowNamesFailingQuery(t *testing.T) {
-	c := NewCollector(&fakeQuerier{fail: "releases"}, testQueries(), time.UTC, time.Hour)
+	c := NewCollector(&fakeQuerier{fail: "releases"}, testQueries(), time.UTC)
 	d, _ := stats.ParseDay("2026-12-14")
 	_, err := c.Day(context.Background(), d)
 	if err == nil || !strings.Contains(err.Error(), "releases") {
@@ -174,14 +175,14 @@ func TestWindowNamesFailingQuery(t *testing.T) {
 
 func TestFreshness(t *testing.T) {
 	f := &fakeQuerier{results: map[string][]vm.Sample{
-		"lag": {sample(120, "repo", "archlinux"), sample(7200, "repo", "alpine"), sample(5)},
+		"since": {sample(7200, "mirror", "lyx"), sample(120, "mirror", "alpine")},
+		"late":  {sample(0, "mirror", "lyx"), sample(1, "mirror", "alpine")},
 	}}
-	c := NewCollector(f, testQueries(), time.UTC, time.Hour)
-	got, err := c.Freshness(context.Background(), time.Now())
+	got, err := NewCollector(f, testQueries(), time.UTC).Freshness(context.Background(), time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(got) != 3 || got[0].Status() != stats.InSync || got[1].Status() != stats.Behind || got[2].Repo() != "unknown" {
+	if len(got) != 2 || got[0].Repo() != "lyx" || got[0].Status() != stats.InSync || got[1].Status() != stats.Behind || got[1].Lag() != "2 min" {
 		t.Errorf("freshness = %+v", got)
 	}
 }

@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/mirrors-apac/mirror-stats/internal/stats"
-	"github.com/mirrors-apac/mirror-stats/internal/vm"
+	"github.com/mirrors-apac/mirror.jingk.ai/stats/internal/stats"
+	"github.com/mirrors-apac/mirror.jingk.ai/stats/internal/vm"
 )
 
 const (
@@ -28,7 +28,8 @@ type Queries struct {
 	Machines        string
 	CountryMachines string
 	Releases        string
-	UpstreamLag     string
+	SinceSync       string
+	Late            string
 }
 
 func DefaultQueries() Queries {
@@ -38,19 +39,19 @@ func DefaultQueries() Queries {
 		Machines:        `max(max_over_time(mirror_machines_daily{day=~"$days"}[$window]))`,
 		CountryMachines: `max by (country) (max_over_time(mirror_country_machines_daily{day=~"$days"}[$window]))`,
 		Releases:        `max by (distro, release) (max_over_time(mirror_release_machines_daily{day=~"$days"}[$window]))`,
-		UpstreamLag:     `max by (repo) (mirror_upstream_lag_seconds)`,
+		SinceSync:       `time() - max by (mirror) (mirror_last_success_timestamp_seconds)`,
+		Late:            `max by (mirror) (mirror_stale)`,
 	}
 }
 
 type Collector struct {
-	querier        Querier
-	queries        Queries
-	loc            *time.Location
-	freshnessLimit time.Duration
+	querier Querier
+	queries Queries
+	loc     *time.Location
 }
 
-func NewCollector(q Querier, queries Queries, loc *time.Location, freshnessLimit time.Duration) *Collector {
-	return &Collector{querier: q, queries: queries, loc: loc, freshnessLimit: freshnessLimit}
+func NewCollector(q Querier, queries Queries, loc *time.Location) *Collector {
+	return &Collector{querier: q, queries: queries, loc: loc}
 }
 
 func (c *Collector) Window(ctx context.Context, day stats.Day, from, to time.Time) (stats.Aggregate, error) {
@@ -104,14 +105,22 @@ func (c *Collector) Day(ctx context.Context, day stats.Day) (stats.Aggregate, er
 }
 
 func (c *Collector) Freshness(ctx context.Context, now time.Time) ([]stats.Freshness, error) {
-	samples, err := c.querier.Query(ctx, c.queries.UpstreamLag, now)
+	samples, err := c.querier.Query(ctx, c.queries.SinceSync, now)
 	if err != nil {
-		return nil, fmt.Errorf("upstream lag: %w", err)
+		return nil, fmt.Errorf("time since sync: %w", err)
+	}
+	flags, err := c.querier.Query(ctx, c.queries.Late, now)
+	if err != nil {
+		return nil, fmt.Errorf("late mirrors: %w", err)
+	}
+	late := map[string]bool{}
+	for _, s := range flags {
+		late[label(s, "mirror")] = s.Value > 0
 	}
 	out := make([]stats.Freshness, 0, len(samples))
 	for _, s := range samples {
 		lag := time.Duration(s.Value * float64(time.Second))
-		out = append(out, stats.NewFreshness(label(s, "repo"), lag, c.freshnessLimit))
+		out = append(out, stats.NewFreshness(label(s, "mirror"), lag, late[label(s, "mirror")]))
 	}
 	return out, nil
 }

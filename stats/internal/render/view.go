@@ -13,8 +13,8 @@ import (
 	"golang.org/x/text/language"
 	"golang.org/x/text/language/display"
 
-	"github.com/mirrors-apac/mirror-stats/internal/geo"
-	"github.com/mirrors-apac/mirror-stats/internal/stats"
+	"github.com/mirrors-apac/mirror.jingk.ai/stats/internal/geo"
+	"github.com/mirrors-apac/mirror.jingk.ai/stats/internal/stats"
 )
 
 const (

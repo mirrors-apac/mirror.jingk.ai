@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/mirrors-apac/mirror-stats/internal/ledger"
-	"github.com/mirrors-apac/mirror-stats/internal/stats"
+	"github.com/mirrors-apac/mirror.jingk.ai/stats/internal/ledger"
+	"github.com/mirrors-apac/mirror.jingk.ai/stats/internal/stats"
 )
 
 type fakeLedger struct {
@@ -47,8 +47,9 @@ type window struct {
 }
 
 type fakeMetrics struct {
-	windows []window
-	failDay stats.Day
+	windows  []window
+	failDay  stats.Day
+	emptyDay stats.Day
 }
 
 func (f *fakeMetrics) Window(ctx context.Context, day stats.Day, from, to time.Time) (stats.Aggregate, error) {
@@ -56,11 +57,14 @@ func (f *fakeMetrics) Window(ctx context.Context, day stats.Day, from, to time.T
 		return stats.Aggregate{}, errors.New("vm down")
 	}
 	f.windows = append(f.windows, window{day, from, to})
+	if day == f.emptyDay {
+		return stats.Aggregate{}, nil
+	}
 	return stats.Aggregate{Traffic: []stats.TrafficRow{{Repo: "alpine", Country: "MY", Protocol: stats.Rsync, Bytes: 10}}}, nil
 }
 
 func (f *fakeMetrics) Freshness(ctx context.Context, now time.Time) ([]stats.Freshness, error) {
-	return []stats.Freshness{stats.NewFreshness("archlinux", time.Minute, time.Hour)}, nil
+	return []stats.Freshness{stats.NewFreshness("archlinux", time.Minute, false)}, nil
 }
 
 type fakeRenderer struct {
@@ -147,6 +151,34 @@ func TestRunClosesOnlyMissingPastDays(t *testing.T) {
 	first := f.metrics.windows[0]
 	if !first.from.Equal(first.day.Start(f.loc)) || first.to.Sub(first.from) != 24*time.Hour {
 		t.Errorf("closing window = %+v, want the whole local day", first)
+	}
+}
+
+func TestADayWithNothingRecordedStaysOpen(t *testing.T) {
+	f := newFixture(t, "2026-12-11")
+	f.metrics.emptyDay = days(t, "2026-12-12")[0]
+	if err := f.job.Run(context.Background(), f.now); err != nil {
+		t.Fatal(err)
+	}
+	if want := days(t, "2026-12-11", "2026-12-13"); !slices.Equal(f.ledger.written, want) {
+		t.Errorf("closed %v, want %v", f.ledger.written, want)
+	}
+}
+
+func TestADayClosesOnlyOnceItsLastSamplesHaveArrived(t *testing.T) {
+	f := newFixture(t, "2026-12-13")
+	midnight := f.today.Start(f.loc)
+	for _, tc := range []struct {
+		after  time.Duration
+		closed int
+	}{{time.Minute, 0}, {settleTime, 1}} {
+		f.ledger.written = nil
+		if err := f.job.Run(context.Background(), midnight.Add(tc.after)); err != nil {
+			t.Fatal(err)
+		}
+		if len(f.ledger.written) != tc.closed {
+			t.Errorf("%s after midnight: closed %v", tc.after, f.ledger.written)
+		}
 	}
 }
 

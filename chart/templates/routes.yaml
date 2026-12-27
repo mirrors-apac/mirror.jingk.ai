@@ -13,6 +13,15 @@ spec:
   hostnames:
     - {{ required "host is required" .Values.host }}
   rules:
+    {{- if .Values.stats.enabled }}
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /stats
+      backendRefs:
+        - name: mirror-stats
+          port: 80
+    {{- end }}
     - backendRefs:
         - name: mirror-web
           port: 80

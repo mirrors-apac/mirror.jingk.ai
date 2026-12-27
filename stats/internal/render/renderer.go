@@ -11,8 +11,8 @@ import (
 	"path"
 	"time"
 
-	"github.com/mirrors-apac/mirror-stats/internal/geo"
-	"github.com/mirrors-apac/mirror-stats/internal/stats"
+	"github.com/mirrors-apac/mirror.jingk.ai/stats/internal/geo"
+	"github.com/mirrors-apac/mirror.jingk.ai/stats/internal/stats"
 )
 
 //go:embed templates/page.html

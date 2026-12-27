@@ -28,7 +28,8 @@ The images that sync the mirror and the chart that serves it on Kubernetes.
 | Folder | What it holds |
 |---|---|
 | `images/` | the container images that sync the mirrors and serve them over rsync |
-| `chart/` | the Helm chart that serves them: Caddy for HTTP, rsyncd, and their gateway routes |
+| `chart/` | the Helm chart that serves them: Caddy for HTTP, rsyncd, their gateway routes and the statistics page |
+| `stats/` | the job that builds the statistics page from VictoriaMetrics and a Postgres ledger |
 
 On our cluster, a mirror operator runs `mirror-sync` on a schedule for each mirror and creates the volumes the chart reads.
 
@@ -47,6 +48,7 @@ helm install mirror oci://ghcr.io/mirrors-apac/charts/mirror -f values.yaml
 | `gateway.listeners.http`, `.https`, `.rsync` | `http`, `https`, `rsync` | its listener names |
 | `mirrors` | none | one line per mirror, `name: description` |
 | `web`, `rsyncd` | see `chart/values.yaml` | image, replicas and resources |
+| `stats` | disabled | the page at `/stats/`: `start` (first day counted), `victoriaMetrics` URL and `database.secret` |
 | `rsyncd.maxConnections` | `50` | rsync connections allowed per replica |
 
 Each mirror is read from the volume claim `<name>-ro` in the release's namespace, which the mirror operator creates. The web server refuses AI crawlers, listed in `chart/files/Caddyfile`. The chart does not create the Gateway or its certificate. The gateway decrypts HTTPS, and its rsync listener needs TCPRoute support.
@@ -94,6 +96,7 @@ Each image and the chart have their own version. Pushing one of these tags runs 
 |---|---|
 | `mirror-sync-v<version>` | `ghcr.io/mirrors-apac/mirror-sync` |
 | `mirror-rsyncd-v<version>` | `ghcr.io/mirrors-apac/mirror-rsyncd` |
+| `mirror-stats-v<version>` | `ghcr.io/mirrors-apac/mirror-stats` |
 | `mirror-chart-v<version>` | `oci://ghcr.io/mirrors-apac/charts/mirror` |
 
 ## Contact
