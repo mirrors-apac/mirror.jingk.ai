@@ -62,6 +62,22 @@ rsync -r --delete /empty/ "$base/alpine/" >/dev/null 2>&1 && fail "write to read
 echo "rsyncd: all checks passed"
 '
 
+head -c 30000000 /dev/zero > "$work/data/alpine/large.iso"
+docker run --rm --network "$network" alpine:3.25 sh -eu -c "
+apk add -q --no-cache rsync >/dev/null
+rsync -q --bwlimit=2000 rsync://$daemon:8873/alpine/large.iso /tmp/large.iso
+[ \$(stat -c %s /tmp/large.iso) = 30000000 ]
+" & transfer=$!
+until docker top "$daemon" | grep -c "/rsync" | grep -q "^[2-9]"; do sleep 0.2; done
+docker exec "$daemon" /drain
+kill -0 "$transfer" 2>/dev/null && sleep 2
+kill -0 "$transfer" 2>/dev/null && { echo "FAIL: drain returned during a transfer"; exit 1; }
+wait "$transfer" || { echo "FAIL: transfer broke while draining"; exit 1; }
+start=$(date +%s)
+docker exec "$daemon" /drain
+[ $(($(date +%s) - start)) -lt 15 ] || { echo "FAIL: drain is slow when idle"; exit 1; }
+echo "rsyncd: drains"
+
 user=$(docker inspect "$daemon" --format '{{.Config.User}}')
 [ "$user" = "65534:65534" ] || { echo "FAIL: runs as $user"; exit 1; }
 docker logs "$daemon" 2>&1 | grep -q "rsyncd version" || { echo "FAIL: no daemon log on stdout"; exit 1; }

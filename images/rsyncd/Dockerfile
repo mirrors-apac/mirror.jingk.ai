@@ -26,8 +26,11 @@ RUN ./configure \
     && ./rsync --version \
     && ! readelf -l rsync | grep -q "program interpreter"
 
+COPY drain.cpp /src/
+RUN g++ -std=c++20 -Os -static -s -Wall -Wextra -Werror -o /src/drain /src/drain.cpp
+
 RUN mkdir -p /rootfs/etc /rootfs/run/rsyncd /rootfs/tmp \
-    && cp rsync /rootfs/rsync \
+    && cp rsync /src/drain /rootfs/ \
     && echo "nobody:x:65534:65534:nobody:/nonexistent:/sbin/nologin" > /rootfs/etc/passwd \
     && echo "nobody:x:65534:" > /rootfs/etc/group \
     && chown 65534:65534 /rootfs/run/rsyncd \
