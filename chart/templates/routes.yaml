@@ -10,8 +10,20 @@ spec:
     - name: {{ required "gateway.name is required" .Values.gateway.name }}
       namespace: {{ required "gateway.namespace is required" .Values.gateway.namespace }}
       sectionName: {{ .Values.gateway.listeners.https }}
+    {{- range .Values.aliases }}
+    {{- $listeners := required "every alias needs listeners" .listeners }}
+    - name: {{ $.Values.gateway.name }}
+      namespace: {{ $.Values.gateway.namespace }}
+      sectionName: {{ required "every alias needs listeners.http" $listeners.http }}
+    - name: {{ $.Values.gateway.name }}
+      namespace: {{ $.Values.gateway.namespace }}
+      sectionName: {{ required "every alias needs listeners.https" $listeners.https }}
+    {{- end }}
   hostnames:
     - {{ required "host is required" .Values.host }}
+    {{- range .Values.aliases }}
+    - {{ required "every alias needs a host" .host }}
+    {{- end }}
   rules:
     {{- if .Values.stats.enabled }}
     - matches:

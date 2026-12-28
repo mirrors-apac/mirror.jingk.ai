@@ -44,6 +44,7 @@ helm install mirror oci://ghcr.io/mirrors-apac/charts/mirror -f values.yaml
 | Value | Default | Meaning |
 |---|---|---|
 | `host` | required | the mirror's domain |
+| `aliases` | none | other domains for the same mirror, each with a `host` and its own `listeners.http` and `listeners.https` |
 | `gateway.name`, `gateway.namespace` | required | the Gateway to attach to |
 | `gateway.listeners.http`, `.https`, `.rsync` | `http`, `https`, `rsync` | its listener names |
 | `mirrors` | none | one line per mirror, `name: description` |

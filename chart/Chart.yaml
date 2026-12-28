@@ -2,7 +2,7 @@ apiVersion: v2
 name: mirror
 description: Serves synced Linux mirrors over HTTP and rsync from read-only volumes
 type: application
-version: 1.0.0
+version: 1.1.0
 home: https://github.com/mirrors-apac/mirror.jingk.ai
 sources:
   - https://github.com/mirrors-apac/mirror.jingk.ai

@@ -33,6 +33,19 @@ for missing in host gateway.name gateway.namespace; do
   fi
 done
 
+alias=(--set "aliases[0].host=mirror.example.net" --set "aliases[0].listeners.http=http-net" --set "aliases[0].listeners.https=https-net")
+helm template mirror "$chart" -f "$chart/example.yaml" "${alias[@]}" > "$rendered"
+expect 1 "- mirror.example.org"
+expect 1 "- mirror.example.net"
+expect 1 "sectionName: http-net"
+expect 1 "sectionName: https-net"
+for missing in host listeners.http listeners.https; do
+  if helm template mirror "$chart" -f "$chart/example.yaml" "${alias[@]}" --set "aliases[0].$missing=" > /dev/null 2>&1; then
+    fail "rendered an alias without $missing"
+  fi
+done
+helm template mirror "$chart" -f "$chart/example.yaml" > "$rendered"
+
 web=$(awk '$1 == "image:" && $2 ~ /caddy/ {print $2}' "$rendered")
 docker run --rm -v "$chart/files:/etc/caddy:ro" "$web" caddy validate --config /etc/caddy/Caddyfile > /dev/null 2>&1 || fail "Caddyfile is not valid"
 
