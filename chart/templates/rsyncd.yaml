@@ -22,6 +22,7 @@ spec:
     spec:
       automountServiceAccountToken: false
       enableServiceLinks: false
+      terminationGracePeriodSeconds: {{ .Values.drainSeconds }}
       securityContext:
         runAsNonRoot: true
         runAsUser: 65534
@@ -43,6 +44,11 @@ spec:
           ports:
             - name: rsync
               containerPort: 8873
+          lifecycle:
+            preStop:
+              exec:
+                command:
+                  - /drain
           readinessProbe:
             tcpSocket:
               port: rsync
@@ -90,7 +96,7 @@ kind: PodDisruptionBudget
 metadata:
   name: mirror-rsyncd
 spec:
-  minAvailable: 1
+  maxUnavailable: 1
   selector:
     matchLabels:
       app.kubernetes.io/name: mirror-rsyncd

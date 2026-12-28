@@ -16,12 +16,13 @@ spec:
   template:
     metadata:
       annotations:
-        checksum/config: {{ print (.Files.Get "files/Caddyfile") (include "mirror.browse" .) | sha256sum }}
+        checksum/config: {{ print (.Files.Get "files/Caddyfile") (.Files.Get "files/flush.sh") (include "mirror.browse" .) | sha256sum }}
       labels:
         app.kubernetes.io/name: mirror-web
     spec:
       automountServiceAccountToken: false
       enableServiceLinks: false
+      terminationGracePeriodSeconds: {{ .Values.drainSeconds }}
       securityContext:
         runAsNonRoot: true
         runAsUser: 65534
@@ -37,6 +38,29 @@ spec:
               app.kubernetes.io/name: mirror-web
           matchLabelKeys:
             - pod-template-hash
+      initContainers:
+        - name: flush
+          image: {{ .Values.web.image }}
+          restartPolicy: Always
+          command:
+            - sh
+            - /etc/caddy/flush.sh
+          resources:
+            requests:
+              cpu: 5m
+              memory: 8Mi
+            limits:
+              memory: 32Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - name: config
+              mountPath: /etc/caddy
+              readOnly: true
       containers:
         - name: mirror-web
           image: {{ .Values.web.image }}
@@ -45,6 +69,10 @@ spec:
               containerPort: 8080
             - name: health
               containerPort: 8081
+          lifecycle:
+            preStop:
+              sleep:
+                seconds: 5
           readinessProbe:
             httpGet:
               path: /healthz
@@ -92,7 +120,7 @@ kind: PodDisruptionBudget
 metadata:
   name: mirror-web
 spec:
-  minAvailable: 1
+  maxUnavailable: 1
   selector:
     matchLabels:
       app.kubernetes.io/name: mirror-web

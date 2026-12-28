@@ -5,6 +5,8 @@ metadata:
 data:
   Caddyfile: |
     {{- .Files.Get "files/Caddyfile" | nindent 4 }}
+  flush.sh: |
+    {{- .Files.Get "files/flush.sh" | nindent 4 }}
   browse.html: |
     {{- include "mirror.browse" . | nindent 4 }}
 ---

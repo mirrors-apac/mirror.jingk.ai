@@ -26,6 +26,7 @@ for mirror in alpine debian; do
 done
 expect 1 "- mirror.example.org"
 expect 2 "checksum/config: "
+expect 2 "terminationGracePeriodSeconds: 900"
 
 for missing in host gateway.name gateway.namespace; do
   if helm template mirror "$chart" -f "$chart/example.yaml" --set "$missing=" > /dev/null 2>&1; then
@@ -46,7 +47,14 @@ for missing in host listeners.http listeners.https; do
 done
 helm template mirror "$chart" -f "$chart/example.yaml" > "$rendered"
 
-web=$(awk '$1 == "image:" && $2 ~ /caddy/ {print $2}' "$rendered")
+web=$(awk '$1 == "image:" && $2 ~ /caddy/ {print $2; exit}' "$rendered")
+expect 1 "- /etc/caddy/flush.sh"
+flush=$(docker run -d -v "$chart/files:/etc/caddy:ro" "$web" sh /etc/caddy/flush.sh)
+sleep 1
+docker stop -t 5 "$flush" > /dev/null
+code=$(docker inspect "$flush" --format '{{.State.ExitCode}}')
+docker rm "$flush" > /dev/null
+[ "$code" = 0 ] || fail "flush did not stop on its own when nothing was left to send"
 docker run --rm -v "$chart/files:/etc/caddy:ro" "$web" caddy validate --config /etc/caddy/Caddyfile > /dev/null 2>&1 || fail "Caddyfile is not valid"
 
 grep -q "mirror-stats" "$rendered" && fail "stats rendered while disabled"

@@ -49,6 +49,7 @@ helm install mirror oci://ghcr.io/mirrors-apac/charts/mirror -f values.yaml
 | `gateway.listeners.http`, `.https`, `.rsync` | `http`, `https`, `rsync` | its listener names |
 | `mirrors` | none | one line per mirror, `name: description` |
 | `web`, `rsyncd` | see `chart/values.yaml` | image, replicas and resources |
+| `drainSeconds` | `900` | longest a stopping web or rsync pod waits for its downloads; it stops sooner once they finish |
 | `stats` | disabled | the page at `/stats/`: `start` (first day counted), `victoriaMetrics` URL and `database.secret` |
 | `rsyncd.maxConnections` | `50` | rsync connections allowed per replica |
 
