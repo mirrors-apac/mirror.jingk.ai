@@ -44,10 +44,11 @@ helm install mirror oci://ghcr.io/mirrors-apac/charts/mirror -f values.yaml
 | Value | Default | Meaning |
 |---|---|---|
 | `host` | required | the mirror's domain |
+| `contact` | none | an email address to show in the rsync welcome message, which lives in `chart/files/motd` |
 | `aliases` | none | other domains for the same mirror, each with a `host` and its own `listeners.http` and `listeners.https` |
 | `gateway.name`, `gateway.namespace` | required | the Gateway to attach to |
 | `gateway.listeners.http`, `.https`, `.rsync` | `http`, `https`, `rsync` | its listener names |
-| `mirrors` | none | one line per mirror, `name: description` |
+| `mirrors` | none | one line per mirror, `name: description`, with descriptions such as `Partial  Debian, amd64 and arm64` |
 | `web`, `rsyncd` | see `chart/values.yaml` | image, replicas and resources |
 | `drainSeconds` | `900` | longest a stopping web or rsync pod waits for its downloads; it stops sooner once they finish |
 | `stats` | disabled | the page at `/stats/`: `start` (first day counted), `victoriaMetrics` URL and `database.secret`; optionally `title` (default `host`) and `servingSince`, the month the mirror went online as `YYYY-MM` |

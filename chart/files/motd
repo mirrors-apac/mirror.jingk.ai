@@ -1,0 +1,32 @@
+{{- $since := "" }}{{ $stats := "" }}{{ $email := "" -}}
+{{- with .Values.stats.servingSince }}{{ $since = printf "Serving packages since %s" (toDate "2006-01" . | date "January 2006") }}{{ end -}}
+{{- if .Values.stats.enabled }}{{ $stats = printf "Stats  https://%s/stats/" .Values.host }}{{ end -}}
+{{- with .Values.contact }}{{ $email = . }}{{ end }}
+.------------------------------------------------------------------------------., dMMb:;:;!;,!:!:~!i
+ \  {{ printf "%-36s" .Values.host }}{{ printf "%-37s" (printf "HTTPS  https://%s/" .Values.host) }}  |; MMMMMMMMMMMMMboi:;
+` > {{ printf "%-36s" $since }}{{ printf "%-37s" (printf "rsync  rsync://%s/" .Values.host) }}  |--MMM M M M M MM"Mb:
+ /  {{ printf "%-36s" $email }}{{ printf "%-37s" $stats }}  |i "YkkkkMMMMkkkkkP"~
+'------------------------------------------------------------------------------'i|:~;r| dMMMP" i:!l;
+!;~;~i~il|rjrcvtixltvrcl:!~i~;@@';:@@;,;:',:,:i~li;ir|i~;|lri!~|i;!jrvcil; (@) !jr|xsjzltivrjzszcxvx
+r|i!:itizxcsvcjvtvljri:~;@@!OOOOOOOOOOO@@:'@@;!:!|;i;l~,:i~!;i:;~:!ijlri _dZZZb_ r:;rvxztxtzxtxY7xjL
+xvtclzvtszjvcxci;:l|~,@@OOOOO:r! | i;'OOOOOO;:~;:!i!:~;:,uuuuuu;,,~|i! dZUZUZUZUZb ~rjlY7vcvsxvc7cJc
+Y7ztxrjtzjxtj;!;';@@ OOO \\~!|ir | ;!;|!// OOO @@:!,qHDDYJqLTTSUUqZ|,~ YUZUZUZUZUP :i!;cjlj!|i!rl|vx
+zlcvcvrxzxzj!:'@@` OO'.,` \\ ljl | i!r // ~;':OO;wwQpXVLCuC||hJCJZZZ9Uu "YZZZZZP" ``,uv~~~~vu,,``iji
+rijiztvjv|lr:;'!'OOO ,'`,`'\\ ,~ | ', //';,:.,;JET'``^YCqUUqLzSJCLJSZZSTLi Z|Z !`,o"`        ``"h, :
+jrcvljzxjil:',@@OO. \\\ ,.,` \ , | ' / ,`, pETuuppL,;pEZTYuZLCSJC/LJk)JLZL Z|Z  J"          ')~. ^q,
+!r!;vrcji~:',`, O`'.`', \\\ ` \\ | // . ///&LZXTSCCCZUCCLJhC|hCZL/LZS(JSJ@ Z|Z`~C           ``    `V
+ilj|;lr|~:,`,@@OO`.`,'`.`,. \\\\ ' //// ,.'TDSJCSpUooCJC|pCJ|ZuSu/uZC/ZZvQLZ|Z |"  ``     `,,'.    ^
+c!ir;vj;:i,',;'O--------------- (@) -------,'"^"```  !@CJTuLJuSJS|JEC;ZS/9kZ|Z J"`pnqL   qpYYqL    `
+vlivjtzlci!;:@@OO,.'.','`.' /// H H \\\ "|JL!r,`  `,,uT~qZ||JZSue|JEC/ZUE""Z|Z J"'L '9,,,9L `"Q
+jzjtstJvicr~;:; O,':!~. /// , / H|H \  ,|uL!!|ZELuYY|pCJTs|nZZCJL|ZSC~UUQL Z|Z`|L ThuVZZqUSuuO"
+vtY7ctcjlr! _;@@OO, /// ;'". /  H|H  \ |JL( \\\ YppXZ"||J|uZVSCTJuEULJUZO&.Z|Z ^L`JJZZZUUUUVCuT
+LsJrljir;/\/\/\/\OOO lj|xjr//  H | H  /TT(;lic OJ@DT|)uX|JeSVhC|pJES"ZUZZOLZ|Z `L ~LTTTTTJuCCue` ^c,
+LJcl| /\/\/\/\/\@@/OOi!|c // ! H | H ||z|"rvl;OOqE"/upT|JhZVZL(ZCJOC|@UT"THL| ,d" JUhuLLJueq@@@@, ``
+svri|/\/\/\/\/\/\/@@\OOO //ir Hi | !!|Lz/\ TTTv~T;|dET|JCZEZ@pdUEZpLuudU@,  ,e"``qQ@@pZq@@@QQQQQ@,
+zcji/\/\/\/\/\/\/\/\/\/OOOOOO H! | i|JCY/OO@@^~|YYZSZZSSZVTTLxnu;|EZZZUZO",e"  ,@QQQQQQQQQQQQQQQQ@`
+tl|/\/\/\/\/\/\/\/\/\/@@\/@@ HOOOOO!|J|L@@;lrl|YcCZUUZZZS@LYTSZTY|ESUUUU`|T`   ZEQQQQ@@@QQQQQEEEUOL`
+vr/\/\/\/\/\/\/\/\/\/\/\/\/\ H@@;j;)|TY"ijrtYcriJJ@EE@@@UV"ZpwupL|@@@@UL,T `` u@QQQQQQQQQQQQQQQQ@@@O
+ MMMMMMMMMMMMMMMMMMMMMMMMMMM HM c;|z|uL!rjtJTtc|;JTTT"|;vnVLhUpuoL;""TT`p`.``@QQQQQQQQQQQQQQQQQQQQQ@
+  Tux by Larry Ewing (lewing@isc.tamu.edu) and The GIMP
+
+.-==[ SHARES ]==-----------------------------------------------------------------------------------.

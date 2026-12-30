@@ -20,7 +20,7 @@ max connections = {{ .Values.rsyncd.maxConnections }}
 
 [{{ $name }}]
 path = /srv/mirror/{{ $name }}
-comment = {{ $comment }}
+comment = {{ printf "..... %-77s|" $comment }}
 {{- end }}
 {{ end }}
 
@@ -41,9 +41,6 @@ comment = {{ $comment }}
 {{- end }}
 {{- end }}
 
-{{- define "mirror.motd" -}}{{ "\n" }}{{ "  " }}{{ .Values.host }}, Singapore
-
-  https://{{ .Values.host }}/
-  rsync://{{ .Values.host }}/
-
-{{ end }}
+{{- define "mirror.motd" -}}
+{{ tpl (.Files.Get "files/motd") . | trimSuffix "\n" }}
+{{- end }}

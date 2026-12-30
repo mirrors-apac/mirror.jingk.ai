@@ -47,6 +47,15 @@ for missing in host listeners.http listeners.https; do
 done
 helm template mirror "$chart" -f "$chart/example.yaml" > "$rendered"
 
+grep -q "Serving packages" "$rendered" && fail "serving since rendered while unset"
+helm template mirror "$chart" -f "$chart/example.yaml" --set contact=mirror@example.org --set stats.servingSince=2021-08 --show-only templates/config.yaml > "$rendered"
+expect 1 "rsync://mirror.example.org/"
+expect 1 "mirror@example.org"
+expect 1 "since August 2021"
+expect 1 "[ SHARES ]"
+grep -qE "comment = \.{5} .{77}\|$" "$rendered" || fail "share descriptions are not lined up"
+helm template mirror "$chart" -f "$chart/example.yaml" > "$rendered"
+
 web=$(awk '$1 == "image:" && $2 ~ /caddy/ {print $2; exit}' "$rendered")
 expect 1 "- /etc/caddy/flush.sh"
 flush=$(docker run -d -v "$chart/files:/etc/caddy:ro" "$web" sh /etc/caddy/flush.sh)
