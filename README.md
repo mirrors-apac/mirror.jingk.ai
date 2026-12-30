@@ -44,7 +44,7 @@ helm install mirror oci://ghcr.io/mirrors-apac/charts/mirror -f values.yaml
 | Value | Default | Meaning |
 |---|---|---|
 | `host` | required | the mirror's domain |
-| `contact` | none | an email address to show in the rsync welcome message, which lives in `chart/files/motd` |
+| `contact` | none | an email address to show at the top of folder pages and in the rsync welcome message (`chart/files/browse.html` and `chart/files/motd`) |
 | `aliases` | none | other domains for the same mirror, each with a `host` and its own `listeners.http` and `listeners.https` |
 | `gateway.name`, `gateway.namespace` | required | the Gateway to attach to |
 | `gateway.listeners.http`, `.https`, `.rsync` | `http`, `https`, `rsync` | its listener names |

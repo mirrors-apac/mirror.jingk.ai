@@ -47,10 +47,14 @@ for missing in host listeners.http listeners.https; do
 done
 helm template mirror "$chart" -f "$chart/example.yaml" > "$rendered"
 
+expect 1 "mirror.example.org{{end}}</a>"
+expect 0 "MIRROR_HOST"
+expect 1 "mailto:"
 grep -q "Serving packages" "$rendered" && fail "serving since rendered while unset"
 helm template mirror "$chart" -f "$chart/example.yaml" --set contact=mirror@example.org --set stats.servingSince=2021-08 --show-only templates/config.yaml > "$rendered"
 expect 1 "rsync://mirror.example.org/"
-expect 1 "mirror@example.org"
+expect 2 "mirror@example.org"
+expect 1 '<a href="mailto:mirror@example.org">mirror@example.org</a>'
 expect 1 "since August 2021"
 expect 1 "[ SHARES ]"
 grep -qE "comment = \.{5} .{77}\|$" "$rendered" || fail "share descriptions are not lined up"

@@ -1,5 +1,8 @@
 {{- define "mirror.browse" -}}
-{{- $page := .Files.Get "files/browse.html" -}}
+{{- $page := .Files.Get "files/browse.html" | replace "MIRROR_HOST" .Values.host -}}
+{{- with .Values.contact -}}
+{{- $page = $page | replace "</header>" (printf "<a href=\"mailto:%s\">%s</a>\n</header>" . .) -}}
+{{- end -}}
 {{- if .Values.stats.enabled -}}
 {{- $page = $page | replace "</footer>" "<p><a href=\"/stats/\">Mirror statistics</a></p>\n</footer>" -}}
 {{- end -}}
