@@ -83,7 +83,7 @@ func TestRegionContains(t *testing.T) {
 }
 
 func TestEmbeddedHubsLandOnMajorCities(t *testing.T) {
-	w, err := Default(960)
+	w, err := Default()
 	if err != nil {
 		t.Fatal(err)
 	}

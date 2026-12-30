@@ -30,6 +30,7 @@ type Queries struct {
 	Releases        string
 	SinceSync       string
 	Late            string
+	About           string
 }
 
 func DefaultQueries() Queries {
@@ -41,6 +42,7 @@ func DefaultQueries() Queries {
 		Releases:        `max by (distro, release) (max_over_time(mirror_release_machines_daily{day=~"$days"}[$window]))`,
 		SinceSync:       `time() - max by (mirror) (mirror_last_success_timestamp_seconds)`,
 		Late:            `max by (mirror) (mirror_stale)`,
+		About:           `max by (mirror, coverage, keeps, listed) (mirror_info)`,
 	}
 }
 
@@ -113,6 +115,14 @@ func (c *Collector) Freshness(ctx context.Context, now time.Time) ([]stats.Fresh
 	if err != nil {
 		return nil, fmt.Errorf("late mirrors: %w", err)
 	}
+	described, err := c.querier.Query(ctx, c.queries.About, now)
+	if err != nil {
+		return nil, fmt.Errorf("about mirrors: %w", err)
+	}
+	about := map[string]vm.Sample{}
+	for _, s := range described {
+		about[label(s, "mirror")] = s
+	}
 	late := map[string]bool{}
 	for _, s := range flags {
 		late[label(s, "mirror")] = s.Value > 0
@@ -120,9 +130,21 @@ func (c *Collector) Freshness(ctx context.Context, now time.Time) ([]stats.Fresh
 	out := make([]stats.Freshness, 0, len(samples))
 	for _, s := range samples {
 		lag := time.Duration(s.Value * float64(time.Second))
-		out = append(out, stats.NewFreshness(label(s, "mirror"), lag, late[label(s, "mirror")]))
+		name := label(s, "mirror")
+		fresh := stats.NewFreshness(name, lag, late[name])
+		out = append(out, fresh.Covering(coverage(about[name])).ListedAt(about[name].Labels["listed"]))
 	}
 	return out, nil
+}
+
+func coverage(s vm.Sample) stats.Coverage {
+	switch s.Labels["coverage"] {
+	case "full":
+		return stats.FullCoverage()
+	case "partial":
+		return stats.PartialCoverage(strings.FieldsFunc(s.Labels["keeps"], func(r rune) bool { return r == ',' }))
+	}
+	return stats.Coverage{}
 }
 
 type trafficKey struct {

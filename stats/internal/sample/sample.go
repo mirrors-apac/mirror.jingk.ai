@@ -82,12 +82,12 @@ func scaled(day stats.Day, total float64, fraction float64) stats.Aggregate {
 
 func Freshness() []stats.Freshness {
 	return []stats.Freshness{
-		stats.NewFreshness("archlinux", 4*time.Minute, false),
-		stats.NewFreshness("almalinux", 11*time.Minute, false),
-		stats.NewFreshness("ubuntu", 23*time.Minute, false),
-		stats.NewFreshness("fedora", 38*time.Minute, false),
-		stats.NewFreshness("debian", 65*time.Minute, false),
-		stats.NewFreshness("alpine", 9*time.Hour+40*time.Minute, true),
+		stats.NewFreshness("archlinux", 4*time.Minute, false).Covering(stats.FullCoverage()).ListedAt("https://archlinux.org/mirrors/"),
+		stats.NewFreshness("almalinux", 11*time.Minute, false).Covering(stats.FullCoverage()),
+		stats.NewFreshness("ubuntu", 23*time.Minute, false).Covering(stats.PartialCoverage([]string{"amd64", "arm64"})),
+		stats.NewFreshness("fedora", 38*time.Minute, false).Covering(stats.FullCoverage()),
+		stats.NewFreshness("debian", 65*time.Minute, false).Covering(stats.PartialCoverage([]string{"amd64", "arm64", "source"})),
+		stats.NewFreshness("alpine", 9*time.Hour+40*time.Minute, true).Covering(stats.PartialCoverage([]string{"x86_64", "aarch64", "v3.22+"})),
 		stats.UnknownFreshness("zorinos"),
 	}
 }

@@ -1,10 +1,8 @@
 package job
 
 import (
-	"bytes"
 	"context"
 	"fmt"
-	"io"
 	"log/slog"
 	"time"
 
@@ -24,8 +22,7 @@ type Metrics interface {
 }
 
 type Renderer interface {
-	Render(w io.Writer, s stats.Snapshot) error
-	Assets() map[string][]byte
+	Files(snapshots []stats.Snapshot) (map[string][]byte, error)
 }
 
 type Publisher interface {
@@ -53,10 +50,6 @@ func New(cfg Config, l Ledger, m Metrics, r Renderer, p Publisher) *Job {
 	return &Job{cfg: cfg, ledger: l, metrics: m, renderer: r, publisher: p}
 }
 
-func PageName(r stats.Range) string {
-	return r.Slug() + ".html"
-}
-
 func (j *Job) Run(ctx context.Context, now time.Time) error {
 	today := stats.DayOf(now, j.cfg.Location)
 
@@ -73,20 +66,18 @@ func (j *Job) Run(ctx context.Context, now time.Time) error {
 		return err
 	}
 
-	files := j.renderer.Assets()
+	var snapshots []stats.Snapshot
 	for _, r := range stats.Ranges() {
 		agg, err := j.aggregate(ctx, r, today, now, live)
 		if err != nil {
 			return fmt.Errorf("%s: %w", r.Slug(), err)
 		}
-		snap := stats.NewSnapshot(r, agg, fresh, j.cfg.Start, now, j.cfg.Policy)
-		var buf bytes.Buffer
-		if err := j.renderer.Render(&buf, snap); err != nil {
-			return fmt.Errorf("render %s: %w", r.Slug(), err)
-		}
-		files[PageName(r)] = buf.Bytes()
+		snapshots = append(snapshots, stats.NewSnapshot(r, agg, fresh, j.cfg.Start, now, j.cfg.Policy))
 	}
-	files["index.html"] = files[PageName(stats.DefaultRange())]
+	files, err := j.renderer.Files(snapshots)
+	if err != nil {
+		return fmt.Errorf("render: %w", err)
+	}
 
 	if err := j.publisher.Publish(files); err != nil {
 		return fmt.Errorf("publish: %w", err)

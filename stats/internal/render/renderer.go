@@ -5,7 +5,6 @@ import (
 	"embed"
 	"encoding/json"
 	"html/template"
-	"io"
 	"io/fs"
 	"math"
 	"path"
@@ -15,7 +14,7 @@ import (
 	"github.com/mirrors-apac/mirror.jingk.ai/stats/internal/stats"
 )
 
-//go:embed templates/page.html
+//go:embed templates/index.html
 var templates embed.FS
 
 //go:embed assets
@@ -26,6 +25,7 @@ type Options struct {
 	World    *geo.World
 	Location *time.Location
 	Origin   geo.Point
+	Since    *time.Time
 }
 
 type Renderer struct {
@@ -35,7 +35,7 @@ type Renderer struct {
 }
 
 func New(opts Options) (*Renderer, error) {
-	page, err := template.ParseFS(templates, "templates/page.html")
+	page, err := template.ParseFS(templates, "templates/index.html")
 	if err != nil {
 		return nil, err
 	}
@@ -85,14 +85,42 @@ func bordersJSON(world *geo.World) ([]byte, error) {
 	return json.Marshal(out)
 }
 
-func (r *Renderer) Render(w io.Writer, s stats.Snapshot) error {
-	return r.page.Execute(w, newView(r.opts, s))
+type page struct {
+	Title  string
+	Since  *time.Time
+	Range  string
+	Ranges []string
 }
 
-func (r *Renderer) Assets() map[string][]byte {
-	out := make(map[string][]byte, len(r.assets))
+func PageName(r stats.Range) string {
+	return r.Slug() + ".html"
+}
+
+func (r *Renderer) Files(snapshots []stats.Snapshot) (map[string][]byte, error) {
+	files := make(map[string][]byte, len(r.assets)+len(snapshots)+2)
 	for name, data := range r.assets {
-		out[name] = bytes.Clone(data)
+		files[name] = bytes.Clone(data)
 	}
-	return out
+	views := map[string]view{}
+	var slugs []string
+	for _, s := range snapshots {
+		slugs = append(slugs, s.Range.Slug())
+		views[s.Range.Slug()] = newView(r.opts, s)
+	}
+	data, err := json.Marshal(views)
+	if err != nil {
+		return nil, err
+	}
+	files["data.json"] = data
+	for _, s := range snapshots {
+		var buf bytes.Buffer
+		if err := r.page.Execute(&buf, page{Title: r.opts.Title, Since: r.opts.Since, Range: s.Range.Slug(), Ranges: slugs}); err != nil {
+			return nil, err
+		}
+		files[PageName(s.Range)] = buf.Bytes()
+		if s.Range == stats.DefaultRange() {
+			files["index.html"] = buf.Bytes()
+		}
+	}
+	return files, nil
 }

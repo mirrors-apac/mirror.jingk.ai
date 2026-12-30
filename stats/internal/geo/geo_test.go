@@ -138,53 +138,19 @@ func TestDouglasPeuckerDropsCollinearPoints(t *testing.T) {
 	}
 }
 
-func TestProjectionLandmarks(t *testing.T) {
-	p := newProjection(960)
-	cases := []struct {
-		lon, lat float64
-		x, y     float64
-	}{
-		{0, 0, 480, 233.5},
-		{180, 0, 960, 233.5},
-		{-180, 0, 0, 233.5},
-		{0, 90, 480, 0},
-		{0, -90, 480, 467},
-	}
-	for _, c := range cases {
-		x, y := p.point(c.lon, c.lat)
-		if math.Abs(x-c.x) > 0.5 || math.Abs(y-c.y) > 0.5 {
-			t.Errorf("(%v,%v) -> (%.2f,%.2f), want (%v,%v)", c.lon, c.lat, x, y, c.x, c.y)
-		}
-	}
-	x0, _ := p.point(10, 0)
-	x60, _ := p.point(10, 60)
-	if !(x60 < x0) {
-		t.Error("meridians must converge towards the poles")
-	}
-}
-
 func TestNewWorld(t *testing.T) {
-	w := NewWorld(readFixture(t), 960)
-	if w.Width() != 960 || w.Height() != 467 {
-		t.Errorf("size = %vx%v", w.Width(), w.Height())
-	}
+	w := NewWorld(readFixture(t))
 	if len(w.Countries()) != 3 {
 		t.Fatalf("countries = %d", len(w.Countries()))
 	}
 	fr := w.Countries()[1]
-	if strings.Count(fr.Path, "M") != 2 || !strings.HasSuffix(fr.Path, "Z") {
-		t.Errorf("France path = %q", fr.Path)
-	}
-	if fr.X < 480 || fr.Y > 233.5 {
-		t.Errorf("France label at %.1f,%.1f should be north-east of the centre", fr.X, fr.Y)
-	}
-	if !strings.HasPrefix(w.Sphere(), "M") || !strings.HasSuffix(w.Sphere(), "Z") {
-		t.Error("sphere outline missing")
+	if fr.Code != "FR" || len(fr.Rings) != 2 || fr.Lon != 2.5 || fr.Lat != 46.7 {
+		t.Errorf("France = %+v", fr)
 	}
 }
 
 func TestEmbeddedWorld(t *testing.T) {
-	w, err := Default(960)
+	w, err := Default()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -194,7 +160,7 @@ func TestEmbeddedWorld(t *testing.T) {
 	want := map[string]bool{"SG": false, "HK": false, "MO": false, "AU": false, "JP": false, "NZ": false}
 	for _, c := range w.Countries() {
 		if _, ok := want[c.Code]; ok {
-			want[c.Code] = c.Path != ""
+			want[c.Code] = len(c.Rings) > 0
 		}
 	}
 	for code, ok := range want {

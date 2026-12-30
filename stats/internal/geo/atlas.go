@@ -196,22 +196,31 @@ func roundRing(ring Ring, round func(float64) float64) Ring {
 }
 
 func douglasPeucker(ring Ring, tolerance float64) Ring {
-	if len(ring) <= 4 || tolerance <= 0 {
+	if len(ring) <= 4 {
 		return slices.Clone(ring)
 	}
-	keep := make([]bool, len(ring))
-	keep[0], keep[len(ring)-1] = true, true
-	mid := len(ring) / 2
-	keep[mid] = true
+	return thin(ring, tolerance, 0, len(ring)/2, len(ring)-1)
+}
 
+func thin(line []Point, tolerance float64, fixed ...int) []Point {
+	if len(line) <= 2 || tolerance <= 0 {
+		return slices.Clone(line)
+	}
+	keep := make([]bool, len(line))
 	type span struct{ from, to int }
-	stack := []span{{0, mid}, {mid, len(ring) - 1}}
+	var stack []span
+	for i, at := range fixed {
+		keep[at] = true
+		if i > 0 {
+			stack = append(stack, span{fixed[i-1], at})
+		}
+	}
 	for len(stack) > 0 {
 		s := stack[len(stack)-1]
 		stack = stack[:len(stack)-1]
 		far, farDist := -1, tolerance
 		for i := s.from + 1; i < s.to; i++ {
-			if d := segmentDistance(ring[i], ring[s.from], ring[s.to]); d > farDist {
+			if d := segmentDistance(line[i], line[s.from], line[s.to]); d > farDist {
 				far, farDist = i, d
 			}
 		}
@@ -221,8 +230,8 @@ func douglasPeucker(ring Ring, tolerance float64) Ring {
 		}
 	}
 
-	out := make(Ring, 0, len(ring))
-	for i, p := range ring {
+	out := make([]Point, 0, len(line))
+	for i, p := range line {
 		if keep[i] {
 			out = append(out, p)
 		}

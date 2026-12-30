@@ -28,6 +28,7 @@ type options struct {
 	world       string
 	timezone    string
 	start       string
+	since       string
 	retention   int
 	vmURL       string
 	databaseURL string
@@ -51,6 +52,7 @@ func main() {
 	fs.StringVar(&o.world, "world", env("MIRROR_STATS_WORLD", ""), "atlas JSON from worldgen; empty uses the embedded one")
 	fs.StringVar(&o.timezone, "timezone", env("MIRROR_STATS_TIMEZONE", "Asia/Singapore"), "timezone days are counted in")
 	fs.StringVar(&o.start, "start", env("MIRROR_STATS_START", ""), "first day of the ledger, YYYY-MM-DD")
+	fs.StringVar(&o.since, "serving-since", env("MIRROR_STATS_SERVING_SINCE", ""), "month the mirror first went online, YYYY-MM; empty leaves the line out")
 	fs.IntVar(&o.retention, "retention-days", 90, "how far back missing days are filled from VictoriaMetrics")
 	fs.StringVar(&o.vmURL, "vm-url", env("MIRROR_STATS_VM_URL", ""), "VictoriaMetrics base URL")
 	fs.StringVar(&o.databaseURL, "database-url", env("DATABASE_URL", ""), "ledger Postgres DSN")
@@ -169,7 +171,15 @@ func output(o options, loc *time.Location) (*render.Renderer, publish.Dir, error
 	if err != nil {
 		return nil, publish.Dir{}, err
 	}
-	renderer, err := render.New(render.Options{Title: o.title, World: world, Location: loc, Origin: geo.Point{o.originLon, o.originLat}})
+	opts := render.Options{Title: o.title, World: world, Location: loc, Origin: geo.Point{o.originLon, o.originLat}}
+	if o.since != "" {
+		since, err := time.Parse("2006-01", o.since)
+		if err != nil {
+			return nil, publish.Dir{}, fmt.Errorf("serving since: %w", err)
+		}
+		opts.Since = &since
+	}
+	renderer, err := render.New(opts)
 	if err != nil {
 		return nil, publish.Dir{}, err
 	}
@@ -181,9 +191,8 @@ func output(o options, loc *time.Location) (*render.Renderer, publish.Dir, error
 }
 
 func loadWorld(path string) (*geo.World, error) {
-	const width = 960
 	if path == "" {
-		return geo.Default(width)
+		return geo.Default()
 	}
 	f, err := os.Open(path)
 	if err != nil {
@@ -194,5 +203,5 @@ func loadWorld(path string) (*geo.World, error) {
 	if err != nil {
 		return nil, err
 	}
-	return geo.NewWorld(atlas, width), nil
+	return geo.NewWorld(atlas), nil
 }

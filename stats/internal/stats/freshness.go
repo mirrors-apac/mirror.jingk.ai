@@ -2,6 +2,7 @@ package stats
 
 import (
 	"fmt"
+	"strings"
 	"time"
 )
 
@@ -24,10 +25,33 @@ func (s FreshnessStatus) String() string {
 	}
 }
 
+type Coverage struct {
+	label string
+	keeps []string
+}
+
+func FullCoverage() Coverage {
+	return Coverage{label: "Full"}
+}
+
+func PartialCoverage(keeps []string) Coverage {
+	return Coverage{label: "Partial", keeps: keeps}
+}
+
+func (c Coverage) String() string {
+	return c.label
+}
+
+func (c Coverage) Keeps() []string {
+	return c.keeps
+}
+
 type Freshness struct {
-	repo   string
-	lag    time.Duration
-	status FreshnessStatus
+	repo     string
+	lag      time.Duration
+	status   FreshnessStatus
+	coverage Coverage
+	listing  string
 }
 
 func NewFreshness(repo string, lag time.Duration, late bool) Freshness {
@@ -40,6 +64,26 @@ func NewFreshness(repo string, lag time.Duration, late bool) Freshness {
 
 func UnknownFreshness(repo string) Freshness {
 	return Freshness{repo: repo, status: Unknown}
+}
+
+func (f Freshness) Covering(c Coverage) Freshness {
+	f.coverage = c
+	return f
+}
+
+func (f Freshness) ListedAt(url string) Freshness {
+	if strings.HasPrefix(url, "https://") {
+		f.listing = url
+	}
+	return f
+}
+
+func (f Freshness) Listing() string {
+	return f.listing
+}
+
+func (f Freshness) Coverage() Coverage {
+	return f.coverage
 }
 
 func (f Freshness) Repo() string {

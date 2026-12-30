@@ -1,25 +1,5 @@
 import * as THREE from "./three.module.js";
 
-const host = document.getElementById("globe");
-const dataNode = document.getElementById("globe-data");
-
-if (host && dataNode && supportsWebGL()) {
-  try {
-    start(JSON.parse(dataNode.textContent));
-  } catch (err) {
-    host.remove();
-  }
-}
-
-function supportsWebGL() {
-  try {
-    const c = document.createElement("canvas");
-    return Boolean(c.getContext("webgl2") || c.getContext("webgl"));
-  } catch {
-    return false;
-  }
-}
-
 function latLon(lat, lon, r) {
   const phi = (lon + 180) * Math.PI / 180;
   const theta = (90 - lat) * Math.PI / 180;
@@ -58,51 +38,194 @@ function starfield(count, radius, size, brightness) {
   return new THREE.Points(geo, new THREE.PointsMaterial({ size, sizeAttenuation: false, vertexColors: true, depthWrite: false }));
 }
 
-function start(data) {
-  const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "low-power" });
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-  renderer.setClearColor(0x010208, 1);
-  renderer.outputColorSpace = THREE.SRGBColorSpace;
-  host.appendChild(renderer.domElement);
 
-  const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 200);
-  let distance = 3.7;
-  camera.position.set(0, 0, distance);
+const SINGAPORE = { lat: 1.345, lon: 103.835 };
+const RESTING = { lat: 27, lon: 66 };
+const NEAR_FACTOR = 0.2;
+const PIXEL_BUDGET = 3.6e6;
+const HALF_FOV = Math.tan(15 * Math.PI / 180);
+const { clamp, lerp, smoothstep } = THREE.MathUtils;
 
-  scene.add(starfield(2600, 60, 1.2, 0.8));
-  scene.add(starfield(260, 60, 2.2, 1.0));
+const facing = ({ lat, lon }) => ({
+  yaw: Math.PI / 2 - (lon + 180) * Math.PI / 180,
+  pitch: clamp(lat * Math.PI / 180, -1.1, 1.1),
+});
 
-  const sun = new THREE.Sprite(new THREE.SpriteMaterial({
-    map: glowTexture("rgba(255,255,255,1)", "rgba(140,190,255,0.35)"),
-    blending: THREE.AdditiveBlending, depthWrite: false, transparent: true,
-  }));
-  sun.position.set(0.82, 0.74, -0.1);
-  sun.scale.setScalar(0.8);
-  scene.add(sun);
+const turn = (from, to) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
 
-  const pitch = new THREE.Group();
-  const yaw = new THREE.Group();
-  scene.add(pitch);
-  pitch.add(yaw);
+const additive = (options) => ({ blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, ...options });
 
-  const sunDir = new THREE.Vector3(0.75, 0.6, -0.3).normalize();
-  const earthMap = new THREE.TextureLoader().load("earth-night.jpg", () => host.classList.add("ready"));
-  earthMap.colorSpace = THREE.NoColorSpace;
-  earthMap.anisotropy = renderer.capabilities.getMaxAnisotropy();
-  const heightMap = new THREE.TextureLoader().load("earth-topology.png");
-  heightMap.colorSpace = THREE.NoColorSpace;
+class City {
+  constructor(roads) {
+    this.group = new THREE.Group();
+    this.roads = roads;
+    this.layers = [];
+  }
 
-  const earth = new THREE.Mesh(
-    new THREE.SphereGeometry(1, 128, 128),
-    new THREE.ShaderMaterial({
-      uniforms: {
-        map: { value: earthMap },
-        heights: { value: heightMap },
-        texel: { value: new THREE.Vector2(1 / 2048, 1 / 1024) },
-        sunDir: { value: sunDir },
-      },
+  async build() {
+    const { roads } = this;
+    const layers = [
+      () => this.ribbon(roads.major, 0.0000095, 0xffa03a, 0.62),
+      () => this.ribbon(roads.main, 0.0000045, 0xff9330, 0.42),
+      () => this.lines(roads.minor, 0xff9a3c, 0.42),
+      () => this.lines(roads.local, 0xd98a45, 0.24),
+      () => this.lines(roads.coast, 0x7fb2ff, 0.75),
+    ];
+    for (const make of layers) {
+      await new Promise(requestAnimationFrame);
+      const layer = make();
+      this.layers.push(layer);
+      this.group.add(layer.mesh);
+    }
+  }
+
+  *segments(ways) {
+    for (const way of ways) {
+      let x = 0, y = 0, last = null;
+      for (let i = 0; i < way.length; i += 2) {
+        x += way[i];
+        y += way[i + 1];
+        const point = latLon(this.roads.south + y / this.roads.scale, this.roads.west + x / this.roads.scale, 1.0003);
+        if (last) yield [last, point];
+        last = point;
+      }
+    }
+  }
+
+  lines(ways, color, strength) {
+    const at = [];
+    for (const [a, b] of this.segments(ways)) at.push(a.x, a.y, a.z, b.x, b.y, b.z);
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute("position", new THREE.Float32BufferAttribute(at, 3));
+    return { mesh: new THREE.LineSegments(geometry, new THREE.LineBasicMaterial(additive({ color }))), strength };
+  }
+
+  ribbon(ways, half, color, strength) {
+    const at = [];
+    const side = new THREE.Vector3();
+    for (const [a, b] of this.segments(ways)) {
+      side.subVectors(b, a).cross(a).setLength(half);
+      const p = [a.clone().add(side), a.clone().sub(side), b.clone().add(side), b.clone().sub(side)];
+      for (const i of [0, 1, 2, 2, 1, 3]) at.push(p[i].x, p[i].y, p[i].z);
+    }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute("position", new THREE.Float32BufferAttribute(at, 3));
+    return { mesh: new THREE.Mesh(geometry, new THREE.MeshBasicMaterial(additive({ color, side: THREE.DoubleSide }))), strength };
+  }
+
+  show(altitude) {
+    const fade = (1 - smoothstep(altitude, 0.12, 0.7)) * Math.pow(clamp(0.05 / altitude, 0, 1), 0.5);
+    this.group.visible = fade > 0.003;
+    for (const layer of this.layers) layer.mesh.material.opacity = layer.strength * fade;
+  }
+}
+
+class Traffic {
+  constructor(data, still) {
+    this.group = new THREE.Group();
+    this.markers = [];
+    this.pulses = [];
+    const warm = new THREE.Color(0xffb84d);
+    const glowMap = glowTexture("rgba(255,236,190,1)", "rgba(255,170,60,0.45)");
+    const origin = latLon(data.origin[0], data.origin[1], 1);
+    for (const p of data.points) {
+      const dir = latLon(p.lat, p.lon, 1);
+      const height = 0.02 + 0.2 * p.size;
+      const spike = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.0015 + 0.002 * p.size, 0.004 + 0.004 * p.size, height, 10, 1, true),
+        new THREE.MeshBasicMaterial(additive({ color: warm })),
+      );
+      spike.position.copy(dir).multiplyScalar(1 + height / 2);
+      spike.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
+      const glow = new THREE.Sprite(new THREE.SpriteMaterial(additive({ map: glowMap, color: warm, depthTest: false })));
+      glow.position.copy(dir).multiplyScalar(1.004);
+      this.group.add(spike, glow);
+      this.markers.push({ code: p.code, lat: p.lat, lon: p.lon, dir, spike, glow, base: 0.05 + 0.16 * p.size });
+      if (dir.distanceTo(origin) < 0.02) continue;
+      const mid = origin.clone().add(dir).normalize().multiplyScalar(1 + 0.18 * origin.distanceTo(dir));
+      const curve = new THREE.QuadraticBezierCurve3(origin.clone().multiplyScalar(1.002), mid, dir.clone().multiplyScalar(1.002));
+      const strength = 0.18 + 0.4 * p.size;
+      const arc = new THREE.Line(new THREE.BufferGeometry().setFromPoints(curve.getPoints(64)), new THREE.LineBasicMaterial(additive({ color: warm })));
+      const dot = new THREE.Sprite(new THREE.SpriteMaterial(additive({ map: glowMap, color: warm })));
+      dot.scale.setScalar(0.035 + 0.03 * p.size);
+      dot.visible = !still;
+      this.group.add(arc, dot);
+      this.pulses.push({ curve, arc, dot, strength, t: Math.random(), speed: 0.12 + 0.18 * p.size });
+    }
+  }
+
+  show(altitude, t, dt, matrix, lit) {
+    const seen = smoothstep(altitude, 0.25, 1.6);
+    this.group.visible = seen > 0.003;
+    for (const m of this.markers) {
+      const on = m.code === lit;
+      const front = m.dir.clone().transformDirection(matrix).z;
+      m.glow.material.opacity = seen * smoothstep(front, 0.05, 0.3);
+      m.glow.scale.setScalar(m.base * (on ? 1.8 : 1 + 0.06 * Math.sin(t * 2 + m.dir.x * 9)));
+      m.spike.material.opacity = seen * (on ? 1 : 0.85);
+    }
+    for (const p of this.pulses) {
+      p.t = (p.t + dt * p.speed) % 1;
+      p.dot.position.copy(p.curve.getPoint(p.t));
+      p.dot.material.opacity = seen * Math.sin(p.t * Math.PI);
+      p.arc.material.opacity = seen * p.strength;
+    }
+  }
+
+  dispose() {
+    this.group.traverse((n) => { n.geometry?.dispose(); n.material?.dispose(); });
+    this.group.removeFromParent();
+  }
+}
+
+export class Globe {
+  constructor(host, still) {
+    this.host = host;
+    this.still = still;
+    this.progress = still ? 1 : 0;
+    this.lit = null;
+    this.target = null;
+    this.velocity = 0;
+    this.touched = -Infinity;
+    this.cold = true;
+    this.room = 0.74;
+    this.dock = facing(RESTING);
+    this.renderer = new THREE.WebGLRenderer({ antialias: true });
+    this.renderer.setClearColor(0x010208, 1);
+    host.appendChild(this.renderer.domElement);
+    this.camera = new THREE.PerspectiveCamera(30, 1, 0.001, 200);
+    this.build();
+    this.steer();
+    this.timer = new THREE.Timer();
+    requestAnimationFrame(() => this.frame());
+  }
+
+  build() {
+    this.scene = new THREE.Scene();
+    this.scene.add(starfield(2600, 60, 1.2, 0.8), starfield(260, 60, 2.2, 1));
+    const sun = new THREE.Sprite(new THREE.SpriteMaterial(additive({ map: glowTexture("rgba(255,255,255,1)", "rgba(140,190,255,0.35)") })));
+    sun.position.set(0.82, 0.74, -0.1);
+    sun.scale.setScalar(0.8);
+    this.tilt = new THREE.Group();
+    this.spin = new THREE.Group();
+    this.tilt.add(this.spin);
+    this.scene.add(sun, this.tilt);
+    const sunDir = new THREE.Vector3(0.75, 0.6, -0.3).normalize();
+    const load = (name) => {
+      const map = new THREE.Texture();
+      map.colorSpace = THREE.NoColorSpace;
+      map.anisotropy = this.renderer.capabilities.getMaxAnisotropy();
+      map.flipY = false;
+      new THREE.ImageBitmapLoader().setOptions({ imageOrientation: "flipY", premultiplyAlpha: "none", colorSpaceConversion: "none" }).load(name, (image) => {
+        map.image = image;
+        map.needsUpdate = true;
+        this.cold = true;
+      });
+      return map;
+    };
+    this.reveal = { value: 0 };
+    this.spin.add(new THREE.Mesh(new THREE.SphereGeometry(1, 256, 256), new THREE.ShaderMaterial({
+      uniforms: { map: { value: load("earth-night.jpg") }, heights: { value: load("earth-topology.png") }, texel: { value: new THREE.Vector2(1 / 2048, 1 / 1024) }, sunDir: { value: sunDir }, reveal: this.reveal },
       vertexShader: `
         varying vec2 vUv;
         varying vec3 vNormal;
@@ -122,6 +245,7 @@ function start(data) {
         uniform sampler2D heights;
         uniform vec2 texel;
         uniform vec3 sunDir;
+        uniform float reveal;
         varying vec2 vUv;
         varying vec3 vNormal;
         varying vec3 vEast;
@@ -152,15 +276,10 @@ function start(data) {
           vec3 day = vec3(0.02, 0.04, 0.08) * sunlit;
           float rim = pow(1.0 - max(dot(n, vec3(0.0, 0.0, 1.0)), 0.0), 3.5);
           vec3 color = base + city + day + rim * vec3(0.15, 0.35, 0.85) * (0.3 + 0.7 * max(lit, 0.0));
-          gl_FragColor = vec4(color, 1.0);
+          gl_FragColor = vec4(mix(vec3(0.006, 0.011, 0.024), color, reveal), 1.0);
         }`,
-    }),
-  );
-  yaw.add(earth);
-
-  const atmosphere = new THREE.Mesh(
-    new THREE.SphereGeometry(1.055, 96, 96),
-    new THREE.ShaderMaterial({
+    })));
+    this.scene.add(new THREE.Mesh(new THREE.SphereGeometry(1.055, 96, 96), new THREE.ShaderMaterial(additive({
       uniforms: { sunDir: { value: sunDir } },
       vertexShader: `
         varying vec3 vNormal;
@@ -178,294 +297,132 @@ function start(data) {
           gl_FragColor = vec4(vec3(0.3, 0.55, 1.0) * glow * toward, glow);
         }`,
       side: THREE.BackSide,
-      blending: THREE.AdditiveBlending,
-      transparent: true,
-      depthWrite: false,
-    }),
-  );
-  scene.add(atmosphere);
-
-  const warm = new THREE.Color(0xffb84d);
-  const glowMap = glowTexture("rgba(255,236,190,1)", "rgba(255,170,60,0.45)");
-  const up = new THREE.Vector3(0, 1, 0);
-  const markers = [];
-  const pulses = [];
-  const origin = latLon(data.origin[0], data.origin[1], 1);
-
-  for (const p of data.points) {
-    const dir = latLon(p.lat, p.lon, 1);
-    const height = 0.02 + 0.2 * p.size;
-
-    const spike = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.0015 + 0.002 * p.size, 0.004 + 0.004 * p.size, height, 10, 1, true),
-      new THREE.MeshBasicMaterial({ color: warm, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false }),
-    );
-    spike.position.copy(dir).multiplyScalar(1 + height / 2);
-    spike.quaternion.setFromUnitVectors(up, dir);
-    yaw.add(spike);
-
-    const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowMap, color: warm, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false, transparent: true }));
-    glow.position.copy(dir).multiplyScalar(1.004);
-    const base = 0.05 + 0.16 * p.size;
-    glow.scale.setScalar(base);
-    yaw.add(glow);
-
-    markers.push({ point: p, dir, spike, glow, base });
-
-    if (dir.distanceTo(origin) < 0.02) continue;
-    const lift = 1 + 0.18 * origin.distanceTo(dir);
-    const mid = origin.clone().add(dir).normalize().multiplyScalar(lift);
-    const curve = new THREE.QuadraticBezierCurve3(origin.clone().multiplyScalar(1.002), mid, dir.clone().multiplyScalar(1.002));
-    const arc = new THREE.Line(
-      new THREE.BufferGeometry().setFromPoints(curve.getPoints(64)),
-      new THREE.LineBasicMaterial({ color: warm, transparent: true, opacity: 0.18 + 0.4 * p.size, blending: THREE.AdditiveBlending, depthWrite: false }),
-    );
-    yaw.add(arc);
-
-    if (!reduceMotion) {
-      const dot = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowMap, color: warm, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
-      dot.scale.setScalar(0.035 + 0.03 * p.size);
-      yaw.add(dot);
-      pulses.push({ curve, dot, t: Math.random(), speed: 0.12 + 0.18 * p.size });
-    }
+    }))));
+    this.beacon = new THREE.Sprite(new THREE.SpriteMaterial(additive({ map: glowTexture("rgba(255,255,255,1)", "rgba(120,190,255,0.5)"), depthTest: false })));
+    this.beacon.position.copy(latLon(SINGAPORE.lat, SINGAPORE.lon, 1.0004));
+    this.spin.add(this.beacon);
   }
 
-  const outlines = new Map();
-  const shapes = new Map();
-  const listed = new Set(data.points.map((p) => p.code));
-  fetch("borders.json").then((r) => (r.ok ? r.json() : null)).then((all) => {
-    if (!all) return;
-    for (const code of listed) if (all[code]) shapes.set(code, all[code]);
-    const plain = [];
-    for (const [code, rings] of Object.entries(all)) {
-      const own = listed.has(code) ? [] : plain;
-      for (const ring of rings) {
-        for (let i = 0; i + 3 < ring.length; i += 2) {
-          const a = latLon(ring[i + 1], ring[i], 1.0015);
-          const b = latLon(ring[i + 3], ring[i + 2], 1.0015);
-          own.push(a.x, a.y, a.z, b.x, b.y, b.z);
-        }
-      }
-      if (own !== plain) {
-        const geometry = new THREE.BufferGeometry();
-        geometry.setAttribute("position", new THREE.Float32BufferAttribute(own, 3));
-        const line = new THREE.LineSegments(geometry, new THREE.LineBasicMaterial({ color: warm, transparent: true, opacity: 0.4, blending: THREE.AdditiveBlending, depthWrite: false }));
-        yaw.add(line);
-        outlines.set(code, line);
-      }
+  async loadMaps() {
+    const [roads, borders] = await Promise.all(["singapore.json", "borders.json"].map((u) => fetch(u).then((r) => r.json())));
+    this.city = new City(roads);
+    this.spin.add(this.city.group);
+    await this.city.build();
+    const at = [];
+    for (const rings of Object.values(borders)) for (const ring of rings) for (let i = 0; i + 3 < ring.length; i += 2) {
+      const a = latLon(ring[i + 1], ring[i], 1.0015), b = latLon(ring[i + 3], ring[i + 2], 1.0015);
+      at.push(a.x, a.y, a.z, b.x, b.y, b.z);
     }
     const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute("position", new THREE.Float32BufferAttribute(plain, 3));
-    yaw.add(new THREE.LineSegments(geometry, new THREE.LineBasicMaterial({ color: 0x7d9cd0, transparent: true, opacity: 0.3, blending: THREE.AdditiveBlending, depthWrite: false })));
-  }).catch(() => {});
-
-  const view = { yaw: 0, pitch: 0 };
-  const lookAt = (lat, lon) => ({
-    yaw: Math.PI / 2 - (lon + 180) * Math.PI / 180,
-    pitch: THREE.MathUtils.clamp(lat * Math.PI / 180, -1.1, 1.1),
-  });
-  let total = 0;
-  const center = { lat: 0, lon: 0 };
-  for (const p of data.points) {
-    total += p.size;
-    center.lat += p.lat * p.size;
-    center.lon += p.lon * p.size;
+    geometry.setAttribute("position", new THREE.Float32BufferAttribute(at, 3));
+    this.borders = new THREE.LineSegments(geometry, new THREE.LineBasicMaterial(additive({ color: 0x7d9cd0 })));
+    this.spin.add(this.borders);
+    this.cold = true;
   }
-  const home = total > 0 ? lookAt(center.lat / total, center.lon / total) : lookAt(data.origin[0], data.origin[1]);
-  Object.assign(view, home);
 
-  let target = null;
-  let velocity = 0;
-  let lastInput = -Infinity;
-  const pointers = new Map();
-  let pinch = 0;
-  const canvas = renderer.domElement;
+  setTraffic(data) {
+    this.traffic?.dispose();
+    this.traffic = null;
+    if (!data) return;
+    this.traffic = new Traffic(data, this.still);
+    this.spin.add(this.traffic.group);
+    this.cold = true;
+  }
 
-  const contains = (rings, lon, lat) => {
-    let inside = false;
-    for (const ring of rings) {
-      for (let i = 0, j = ring.length - 2; i < ring.length; j = i, i += 2) {
-        const xi = ring[i], yi = ring[i + 1], xj = ring[j], yj = ring[j + 1];
-        if ((yi > lat) !== (yj > lat) && lon < ((xj - xi) * (lat - yi)) / (yj - yi) + xi) inside = !inside;
-      }
-    }
-    return inside;
-  };
-
-  const nearest = (clientX, clientY) => {
-    const rect = canvas.getBoundingClientRect();
-    const ndc = new THREE.Vector2(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
-    const ray = new THREE.Raycaster();
-    ray.setFromCamera(ndc, camera);
-    const hit = ray.intersectObject(earth)[0];
-    if (!hit) return null;
-    const local = yaw.worldToLocal(hit.point.clone()).normalize();
-    const lat = 90 - (Math.acos(THREE.MathUtils.clamp(local.y, -1, 1)) * 180) / Math.PI;
-    let lon = (Math.atan2(local.z, -local.x) * 180) / Math.PI - 180;
-    if (lon < -180) lon += 360;
-
-    for (const m of markers) {
-      const rings = shapes.get(m.point.code);
-      if (rings && contains(rings, lon, lat)) return m;
-    }
-    let best = null;
-    let bestAngle = 0.02;
-    for (const m of markers) {
-      const angle = local.angleTo(m.dir);
-      if (angle < bestAngle) {
-        best = m;
-        bestAngle = angle;
-      }
-    }
-    return best;
-  };
-
-  const tip = document.getElementById("tip");
-  let lit = null;
-  const highlight = (code) => {
-    if (code === lit) return;
-    if (lit) document.querySelectorAll('[data-code="' + lit + '"]').forEach((n) => n.classList.remove("hl"));
-    lit = code;
-    if (lit) document.querySelectorAll('[data-code="' + lit + '"]').forEach((n) => n.classList.add("hl"));
-  };
-
-  canvas.addEventListener("pointerdown", (e) => {
-    canvas.setPointerCapture(e.pointerId);
-    pointers.set(e.pointerId, [e.clientX, e.clientY]);
-    canvas.classList.add("dragging");
-    target = null;
-    velocity = 0;
-    lastInput = performance.now();
-    if (pointers.size === 2) {
-      const [a, b] = [...pointers.values()];
-      pinch = Math.hypot(a[0] - b[0], a[1] - b[1]);
-    }
-  });
-  canvas.addEventListener("pointermove", (e) => {
-    if (!pointers.has(e.pointerId)) {
-      const m = nearest(e.clientX, e.clientY);
-      highlight(m ? m.point.code : null);
-      if (m && tip) {
-        tip.textContent = m.point.tip;
-        tip.style.left = Math.min(e.clientX + 14, innerWidth - tip.offsetWidth - 8) + "px";
-        tip.style.top = e.clientY + 16 + "px";
-        tip.style.opacity = 1;
-      } else if (tip) {
-        tip.style.opacity = 0;
-      }
-      return;
-    }
-    const prev = pointers.get(e.pointerId);
-    pointers.set(e.pointerId, [e.clientX, e.clientY]);
-    lastInput = performance.now();
-    if (pointers.size === 1) {
-      const rect = canvas.getBoundingClientRect();
-      const scale = (2.4 / rect.height) * (distance / 3.7);
-      const dx = (e.clientX - prev[0]) * scale;
-      view.yaw += dx;
-      view.pitch = THREE.MathUtils.clamp(view.pitch + (e.clientY - prev[1]) * scale, -1.2, 1.2);
-      velocity = dx;
-      return;
-    }
-    const [a, b] = [...pointers.values()];
-    const d = Math.hypot(a[0] - b[0], a[1] - b[1]);
-    if (pinch && d) distance = THREE.MathUtils.clamp(distance * (pinch / d), 1.9, 7);
-    pinch = d;
-  });
-  const release = (e) => {
-    pointers.delete(e.pointerId);
-    pinch = 0;
-    if (!pointers.size) canvas.classList.remove("dragging");
-  };
-  canvas.addEventListener("pointerup", release);
-  canvas.addEventListener("pointercancel", release);
-  canvas.addEventListener("pointerleave", () => {
-    highlight(null);
-    if (tip) tip.style.opacity = 0;
-  });
-  canvas.addEventListener("wheel", (e) => {
-    if (!e.ctrlKey && !e.metaKey) return;
-    e.preventDefault();
-    lastInput = performance.now();
-    distance = THREE.MathUtils.clamp(distance * Math.exp(e.deltaY * 0.01), 1.9, 7);
-  }, { passive: false });
-
-  document.querySelectorAll("tr[data-code]").forEach((row) => {
-    const m = markers.find((x) => x.point.code === row.dataset.code);
+  fly(code) {
+    const m = this.traffic?.markers.find((x) => x.code === code);
     if (!m) return;
-    row.addEventListener("pointerenter", () => highlight(m.point.code));
-    row.addEventListener("pointerleave", () => highlight(null));
-    row.addEventListener("click", () => {
-      target = lookAt(m.point.lat, m.point.lon);
-      lastInput = performance.now();
-      host.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "center" });
+    this.target = facing(m);
+    this.touched = performance.now();
+  }
+
+  steer() {
+    const canvas = this.renderer.domElement;
+    let last = null;
+    canvas.addEventListener("pointerdown", (e) => {
+      if (this.progress < 0.95) return;
+      canvas.setPointerCapture(e.pointerId);
+      last = [e.clientX, e.clientY];
+      this.target = null;
+      this.velocity = 0;
     });
-  });
-  const reset = document.getElementById("globe-reset");
-  if (reset) reset.addEventListener("click", () => {
-    target = { ...home };
-    distance = 3.7;
-    lastInput = performance.now();
-  });
+    canvas.addEventListener("pointermove", (e) => {
+      if (!last) return;
+      const scale = 2 / (this.room * canvas.clientHeight);
+      this.velocity = (e.clientX - last[0]) * scale;
+      this.dock.yaw += this.velocity;
+      this.dock.pitch = clamp(this.dock.pitch + (e.clientY - last[1]) * scale, -1.2, 1.2);
+      last = [e.clientX, e.clientY];
+      this.touched = performance.now();
+    });
+    for (const end of ["pointerup", "pointercancel"]) canvas.addEventListener(end, () => { last = null; });
+    this.held = () => last !== null;
+  }
 
-  const fit = () => {
-    const w = canvas.clientWidth;
-    const h = canvas.clientHeight;
-    const ratio = renderer.getPixelRatio();
-    if (!w || !h || (canvas.width === Math.round(w * ratio) && canvas.height === Math.round(h * ratio))) return;
-    renderer.setSize(w, h, false);
-    camera.aspect = w / h;
-    camera.updateProjectionMatrix();
-  };
+  fit() {
+    const canvas = this.renderer.domElement;
+    const w = canvas.clientWidth, h = canvas.clientHeight, ratio = Math.min(devicePixelRatio, 2, Math.sqrt(PIXEL_BUDGET / (w * h)));
+    if (!w || !h || (canvas.width === Math.floor(w * ratio) && canvas.height === Math.floor(h * ratio))) return;
+    this.renderer.setPixelRatio(ratio);
+    this.renderer.setSize(w, h, false);
+    this.camera.aspect = w / h;
+  }
 
-  let visible = true;
-  new IntersectionObserver((entries) => { visible = entries[0].isIntersecting; }).observe(host);
-
-  const timer = new THREE.Timer();
-  const frame = () => {
-    requestAnimationFrame(frame);
-    timer.update();
-    const dt = Math.min(timer.getDelta(), 0.05);
-    if (!visible || document.hidden) return;
-    fit();
-    const now = performance.now();
-
-    if (target) {
+  move(dt) {
+    if (this.target) {
       const k = 1 - Math.pow(0.0015, dt);
-      let dy = target.yaw - view.yaw;
-      dy = Math.atan2(Math.sin(dy), Math.cos(dy));
-      view.yaw += dy * k;
-      view.pitch += (target.pitch - view.pitch) * k;
-      if (Math.abs(dy) < 0.002 && Math.abs(target.pitch - view.pitch) < 0.002) target = null;
-    } else if (!pointers.size) {
-      view.yaw += velocity;
-      velocity *= Math.pow(0.02, dt);
-      if (!reduceMotion && now - lastInput > 4000) view.yaw += dt * 0.05;
+      const dy = turn(this.dock.yaw, this.target.yaw);
+      this.dock.yaw += dy * k;
+      this.dock.pitch += (this.target.pitch - this.dock.pitch) * k;
+      if (Math.abs(dy) < 0.002) this.target = null;
+    } else if (!this.held()) {
+      this.dock.yaw += this.velocity;
+      this.velocity *= Math.pow(0.02, dt);
+      if (!this.still && this.progress > 0.98 && performance.now() - this.touched > 5000) this.dock.yaw += dt * 0.03;
     }
+  }
 
-    yaw.rotation.y = view.yaw;
-    pitch.rotation.x = view.pitch;
-    camera.position.z += (distance - camera.position.z) * (1 - Math.pow(0.001, dt));
-
-    const t = timer.getElapsed();
-    yaw.updateMatrixWorld();
-    const eye = camera.position.clone().normalize();
-    for (const m of markers) {
-      const on = m.point.code === lit;
-      const facing = m.dir.clone().transformDirection(yaw.matrixWorld).dot(eye);
-      m.glow.material.opacity = THREE.MathUtils.smoothstep(facing, 0.05, 0.3);
-      m.glow.scale.setScalar(m.base * (on ? 1.8 : 1 + 0.06 * Math.sin(t * 2 + m.dir.x * 9)));
-      m.spike.material.opacity = on ? 1 : 0.85;
+  warm() {
+    const kept = [];
+    this.scene.traverse((n) => {
+      kept.push([n, n.visible, n.frustumCulled]);
+      n.visible = true;
+      n.frustumCulled = false;
+    });
+    this.renderer.render(this.scene, this.camera);
+    for (const [n, visible, culled] of kept) {
+      n.visible = visible;
+      n.frustumCulled = culled;
     }
-    for (const [code, line] of outlines) line.material.opacity = code === lit ? 1 : 0.4;
-    for (const p of pulses) {
-      p.t = (p.t + dt * p.speed) % 1;
-      p.dot.position.copy(p.curve.getPoint(p.t));
-      p.dot.material.opacity = Math.sin(p.t * Math.PI);
-    }
-    renderer.render(scene, camera);
-  };
+    this.cold = false;
+  }
 
-  host.closest("section")?.classList.add("globe-on");
-  frame();
+  frame() {
+    requestAnimationFrame(() => this.frame());
+    this.timer.update();
+    if (document.hidden) return;
+    const dt = Math.min(this.timer.getDelta(), 0.05), t = this.timer.getElapsed();
+    this.fit();
+    this.move(dt);
+    const p = this.progress;
+    const close = Math.max(0.0062, 0.0088 / this.camera.aspect) / (2 * HALF_FOV);
+    const far = 1 / Math.sin(Math.atan(this.room * HALF_FOV)) - 1;
+    const altitude = close * Math.pow(far / close, p);
+    const swing = smoothstep(p, 0.3, 1);
+    const home = facing(SINGAPORE);
+    this.spin.rotation.y = home.yaw + turn(home.yaw, this.dock.yaw) * swing;
+    this.tilt.rotation.x = lerp(home.pitch, this.dock.pitch, swing);
+    this.camera.position.z = 1 + altitude;
+    this.camera.near = Math.min(0.1, altitude * NEAR_FACTOR);
+    this.camera.updateProjectionMatrix();
+    this.spin.updateWorldMatrix(true, false);
+    this.reveal.value = smoothstep(altitude, 0.04, 0.4);
+    if (this.borders) this.borders.material.opacity = 0.32 * smoothstep(altitude, 0.03, 0.4);
+    this.city?.show(altitude);
+    this.traffic?.show(altitude, t, dt, this.spin.matrixWorld, this.lit);
+    this.beacon.scale.setScalar(altitude * (this.still ? 0.05 : 0.05 + 0.012 * Math.sin(t * 2.5)));
+    this.beacon.material.opacity = 1 - smoothstep(altitude, 0.3, 1.4);
+    if (this.cold) this.warm();
+    this.renderer.render(this.scene, this.camera);
+  }
 }

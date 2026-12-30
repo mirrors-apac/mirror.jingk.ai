@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"slices"
 	"strings"
 	"testing"
@@ -71,14 +70,13 @@ type fakeRenderer struct {
 	snapshots []stats.Snapshot
 }
 
-func (f *fakeRenderer) Assets() map[string][]byte {
-	return map[string][]byte{"globe.js": []byte("js")}
-}
-
-func (f *fakeRenderer) Render(w io.Writer, s stats.Snapshot) error {
-	f.snapshots = append(f.snapshots, s)
-	_, err := fmt.Fprintf(w, "%s %s", s.Range.Slug(), s.Totals.Bytes)
-	return err
+func (f *fakeRenderer) Files(snapshots []stats.Snapshot) (map[string][]byte, error) {
+	f.snapshots = snapshots
+	files := map[string][]byte{}
+	for _, s := range snapshots {
+		files[s.Range.Slug()] = []byte(s.Totals.Bytes.String())
+	}
+	return files, nil
 }
 
 type fakePublisher struct {
@@ -206,19 +204,10 @@ func TestRunPublishesEveryRange(t *testing.T) {
 	if err := f.job.Run(context.Background(), f.now); err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"24h.html", "30d.html", "1y.html", "all.html", "index.html", "globe.js"} {
-		if _, ok := f.publisher.files[name]; !ok {
-			t.Errorf("%s not published", name)
+	for slug, want := range map[string]string{"24h": "10 B", "30d": "1.0 kB", "1y": "1.0 kB", "all": "1.0 kB"} {
+		if got := string(f.publisher.files[slug]); got != want {
+			t.Errorf("%s published %q, want %q", slug, got, want)
 		}
-	}
-	if string(f.publisher.files["index.html"]) != string(f.publisher.files["30d.html"]) {
-		t.Error("index.html is not the default range")
-	}
-	if got := string(f.publisher.files["30d.html"]); got != "30d 1.0 kB" {
-		t.Errorf("30d page = %q, want ledger plus today", got)
-	}
-	if got := string(f.publisher.files["24h.html"]); got != "24h 10 B" {
-		t.Errorf("24h page = %q, want metrics only", got)
 	}
 
 	if want := [][2]stats.Day{

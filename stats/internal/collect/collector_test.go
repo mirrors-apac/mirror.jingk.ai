@@ -52,7 +52,7 @@ func testQueries() Queries {
 		CountryMachines: "countries[$window]",
 		Releases:        "releases[$window]",
 		SinceSync:       "since",
-		Late:            "late",
+		Late:            "late", About: "about",
 	}
 }
 
@@ -177,6 +177,7 @@ func TestFreshness(t *testing.T) {
 	f := &fakeQuerier{results: map[string][]vm.Sample{
 		"since": {sample(7200, "mirror", "lyx"), sample(120, "mirror", "alpine")},
 		"late":  {sample(0, "mirror", "lyx"), sample(1, "mirror", "alpine")},
+		"about": {sample(1, "mirror", "alpine", "coverage", "partial", "keeps", "x86_64,aarch64", "listed", "https://mirrors.alpinelinux.org/"), sample(1, "mirror", "lyx", "listed", "javascript:alert(1)")},
 	}}
 	got, err := NewCollector(f, testQueries(), time.UTC).Freshness(context.Background(), time.Now())
 	if err != nil {
@@ -184,6 +185,15 @@ func TestFreshness(t *testing.T) {
 	}
 	if len(got) != 2 || got[0].Repo() != "lyx" || got[0].Status() != stats.InSync || got[1].Status() != stats.Behind || got[1].Lag() != "2 min" {
 		t.Errorf("freshness = %+v", got)
+	}
+	if c := got[1].Coverage(); c.String() != "Partial" || strings.Join(c.Keeps(), " ") != "x86_64 aarch64" {
+		t.Errorf("alpine covers %+v", c)
+	}
+	if got[1].Listing() != "https://mirrors.alpinelinux.org/" || got[0].Listing() != "" {
+		t.Errorf("listings = %q, %q", got[1].Listing(), got[0].Listing())
+	}
+	if c := got[0].Coverage(); c.String() != "" {
+		t.Errorf("a mirror the operator says nothing about must not claim to be full: %+v", c)
 	}
 }
 
