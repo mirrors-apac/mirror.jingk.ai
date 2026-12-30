@@ -37,7 +37,9 @@ mirrors: {}
 
 stats:
   enabled: false
-  image: ghcr.io/mirrors-apac/mirror-stats:0.1.0
+  image: ghcr.io/mirrors-apac/mirror-stats:0.2.0
+  title: ""
+  servingSince: ""
   every: 10m
   start: ""
   timezone: Asia/Singapore

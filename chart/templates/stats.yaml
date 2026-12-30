@@ -48,7 +48,11 @@ spec:
             - -out=/srv/stats
           env:
             - name: MIRROR_STATS_TITLE
-              value: {{ .Values.host }}
+              value: {{ .Values.stats.title | default .Values.host }}
+            {{- with .Values.stats.servingSince }}
+            - name: MIRROR_STATS_SERVING_SINCE
+              value: {{ . | quote }}
+            {{- end }}
             - name: MIRROR_STATS_START
               value: {{ required "stats.start is required" .Values.stats.start | quote }}
             - name: MIRROR_STATS_TIMEZONE

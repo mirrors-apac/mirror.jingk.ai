@@ -63,6 +63,11 @@ helm template mirror "$chart" -f "$chart/example.yaml" "${with_stats[@]}" > "$re
 expect 1 "value: /stats"
 expect 1 'href="/stats/"'
 expect 1 "name: stats-db"
+grep -q "MIRROR_STATS_SERVING_SINCE" "$rendered" && fail "serving since rendered while unset"
+helm template mirror "$chart" -f "$chart/example.yaml" "${with_stats[@]}" --set stats.title=other.example.org --set stats.servingSince=2021-08 > "$rendered"
+expect 1 "value: other.example.org"
+expect 1 'value: "2021-08"'
+helm template mirror "$chart" -f "$chart/example.yaml" "${with_stats[@]}" > "$rendered"
 for missing in stats.start stats.victoriaMetrics stats.database.secret; do
   if helm template mirror "$chart" -f "$chart/example.yaml" "${with_stats[@]}" --set "$missing=" > /dev/null 2>&1; then
     fail "rendered stats without $missing"

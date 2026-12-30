@@ -50,7 +50,7 @@ helm install mirror oci://ghcr.io/mirrors-apac/charts/mirror -f values.yaml
 | `mirrors` | none | one line per mirror, `name: description` |
 | `web`, `rsyncd` | see `chart/values.yaml` | image, replicas and resources |
 | `drainSeconds` | `900` | longest a stopping web or rsync pod waits for its downloads; it stops sooner once they finish |
-| `stats` | disabled | the page at `/stats/`: `start` (first day counted), `victoriaMetrics` URL and `database.secret` |
+| `stats` | disabled | the page at `/stats/`: `start` (first day counted), `victoriaMetrics` URL and `database.secret`; optionally `title` (default `host`) and `servingSince`, the month the mirror went online as `YYYY-MM` |
 | `rsyncd.maxConnections` | `50` | rsync connections allowed per replica |
 
 Each mirror is read from the volume claim `<name>-ro` in the release's namespace, which the mirror operator creates. The web server refuses AI crawlers, listed in `chart/files/Caddyfile`. The chart does not create the Gateway or its certificate. The gateway decrypts HTTPS, and its rsync listener needs TCPRoute support.
